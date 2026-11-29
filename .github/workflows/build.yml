@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+env:
+  VERSION: v3.2.9
+
 jobs:
   build:
     runs-on: macos-latest
@@ -15,7 +18,7 @@ jobs:
       - name: Patch source (scope fix + aggregate launch + daily-done + bridge retry)
         shell: bash
         run: |
-          python3 - <<'PYEOF'
+          python3 - "${{ env.VERSION }}" <<'PYEOF'
           import sys, base64, gzip, json
           PAYLOAD = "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"
           RULES = json.loads(gzip.decompress(base64.b64decode(PAYLOAD)).decode("utf-8"))
@@ -35,6 +38,19 @@ jobs:
           if fail:
               for m in fail: print("::error::" + m)
               sys.exit(1)
+          import re
+          version = sys.argv[1]
+          for path, pat, rep in [
+              ('Makefile', r'VERSION := v[0-9.]+', 'VERSION := ' + version),
+              ('PortEntry.m', r'\u5f53\u524d\u7248\u672c\uff1av[0-9.]+ \u6b63\u5f0f\u7248', '\u5f53\u524d\u7248\u672c\uff1a' + version + ' \u6b63\u5f0f\u7248'),
+          ]:
+              txt = open(path, encoding='utf-8').read()
+              new = re.sub(pat, rep, txt, count=1)
+              if new != txt:
+                  open(path, 'w', encoding='utf-8').write(new)
+                  print('auto-version ' + path + ' -> ' + version)
+              else:
+                  print('auto-version ' + path + ' already ' + version)
           PYEOF
 
       - name: Build dylib (arm64 + arm64e universal, fallback to arm64)
@@ -53,8 +69,8 @@ jobs:
             SRCS="PortEntry.m antforest/AntForestManager.m antforest/StepSimulator.m antforest/DebugTool/Tool.m antforest/DebugTool/UIView+Toast.m"
             INC="-Iantforest -Iantforest/Headers/PSDJsBridge -Iantforest/Headers/PSDJsBridge/Protocol -Iantforest/DebugTool"
             FW="-framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -framework WebKit"
-            $CLANG -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -dynamiclib $SRCS $INC $FW -o build/AntForestPort-v3.2.8.dylib
-            $CLANG -target arm64-apple-ios14.0 -isysroot "$SDK" -fobjc-arc -dynamiclib $SRCS $INC $FW -o build/AntForestPort-v3.2.8-iOS14.dylib
+            $CLANG -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -dynamiclib $SRCS $INC $FW -o build/AntForestPort-${VERSION}.dylib
+            $CLANG -target arm64-apple-ios14.0 -isysroot "$SDK" -fobjc-arc -dynamiclib $SRCS $INC $FW -o build/AntForestPort-${VERSION}-iOS14.dylib
             ls -lh build/
           fi
 
@@ -66,7 +82,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: AntForestPort-v3.2.8-dylibs
+          name: AntForestPort-${{ env.VERSION }}-dylibs
           path: build/AntForestPort-*.dylib
           if-no-files-found: error
           retention-days: 30
