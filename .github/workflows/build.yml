@@ -11,6 +11,8 @@ env:
 jobs:
   build:
     runs-on: macos-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -86,3 +88,21 @@ jobs:
           path: build/AntForestPort-*.dylib
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish dylib to dist branch (direct download)
+        if: success()
+        shell: bash
+        run: |
+          set -e
+          git config user.name "antforest-ci"
+          git config user.email "antforest-ci@users.noreply.github.com"
+          mkdir -p /tmp/afdist
+          cp build/AntForestPort-*.dylib /tmp/afdist/
+          git checkout --orphan dist 2>/dev/null || git checkout -B dist
+          git rm -rf . -q 2>/dev/null || true
+          cp /tmp/afdist/*.dylib ./
+          echo "AntForestPort ${{ env.VERSION }} - $(date '+%Y-%m-%d %H:%M:%S')" > DOWNLOAD.txt
+          git add -A
+          git commit -m "ci: publish dylibs ${{ env.VERSION }}" -q
+          git push -f origin dist 2>&1 | tail -3
+          echo "已发布到 dist 分支"
