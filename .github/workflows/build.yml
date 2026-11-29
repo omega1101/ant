@@ -1,0 +1,20 @@
+name: Build AntForestPort dylib
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Patch source (scope fix + aggregate launch + daily-done + bridge retry)
+        shell: bash
+        run: |
+          python3 - <<'PYEOF'
+          import sys, base64, gzip, json
+          PAYLOAD = "H4sIABKXC2sC/+1be1MTyRb/KiN/bCUUQXTVey9Zd83yKKgFwiWslgVcakgamHUyozMTXeoWVbCr8n5YKiqiXhUFLQXdVUFA+TCbniR/+RXu6e6ZyWQyCQkJe7lVm0qRmZ7u8+pfn3OmT9PVVcFLWr+sIFU7GpC0RnrVykv8AFKqoxVVXEVHjU8NyxeRjyd3nPH5Phhs4QS1U9Z4sYOXLnQg9aIsqYg7zbUF/YX37JYy+l3hNaQ0KgKSIu38gCDxmiBLHehSDKRCERhi69CB+kHYwXa4FKQBf0VPFVeENn12GcvC30Hv4FU5BqogCfkiMvwJ8+FBRJpVDTiFubZQa0zj+0RUL4QJZ14Z+qYtFNIUYMBVVsHztli0Dylc5bdc5cBZAWZH0IY6eRUmSFOG6uSYpKkgpSSI/gMi2y11S0ePcvjTTf3OM7y0pd9bT2yt4LVpfXxe/89Ycu3Nl51F/dF8YvaF/vtt6IaXX+Brq6lfV+Pb23jycXLjBnTG87PxzRl8fSY1NoOXZ/SpCTy38GVnPLmxCv2Pktb59eTYSzy5CteJT2tfdia6JUsdU3Q1RGxZD6ash3mxJHSqHUKaTd9vzXEqGdgpR/gh58jLshDhBEnQLPp1ZKY8pN3L/ZvhP01RM2gMIK0upihI0og47KnHaywXoZ/zdDkEFtSGSzFe7JRZ31pKqIf76ivOKaGXU5AWUySDWJbidKTfFOxHFSn1qJ+PiTBvlQS3mW3VoKcU4ZWIvdHvVEvlL6OIQb8rwqm0GTD9AxqqPdNdQXGs9hIg90agV3dFj0UioChgEUaBjeZJi/tgKnt6tMvkgOEsWfLYjPTxct9xXfaZ51SknRO0QSpSLe3Tw9Vm9yHshy0EGA7QMjOVxGOzDXlgQYHM7RHaVC0iaUAbNKcr7S1d0GQiw+jalaV4WJY0XpDUYN9PKKzVUgaZYlKgRnnlQqmC7i1ltnh8JOKUrHT4EaAhzaDrwlMU2TO1h+svBE0Z9BzLpn8PLA8X6NOP+0Q+JoUHfSCdL4q0QTlC2n3MX0DwUIbsTrVFUDVzQrpUJPZzrl0IaIFbGNW2BZk0QBNcb3L3vv50TX94J/V8IfX4PbjSxPaj+OYIONHk+w19YkRfmsAbv+GdEfChzA2DS47vPtCnR/H+4xObO0mVqfim78lH08n3/yKt55/2ZkmLnl0EX/8gOduwG3q3kz802zq6aw+uwJ/U/de/DHyC/X++vpcfPOl4eI3n3dXGOGARgG4G1/WF14DBcPZ0yBg9/eJF1vJT68oNR/HrMQsGBDFBoksygixQntMFNVGRY4yozfJUZQBZEElNhIk0jcAke0yapJjiurxOlDNjHxRkftQgMRtVQN63ytCZACpPX77yoB+1T+p7BFxKaxFQVcArIQLe+JcNDCU9kNU9EBMkzusESolk+VJAHNnmzsDLc2d57srvNb6LBgS5xtCPX7nmLDIC1Ew4VlBFUCQtBDsSg1K51DfWQFdMYcOl6RAfUfgXB7hW2QNcqX8sucWINDcKKiDOXnD4+ZQUx7ubPw+mTfySjS/7o2BjtY83E0Ce/EmmdTOVvzzg+T7hfjmTfz2IWeAL7F4Nb12t6/BGop/nMITM7D6k7tjeP0j3roFqz/14MkfI6PGmPj2TGLnJn59V7/zQZ+YYQ6BLOTRXXzNvuhyqB0MI17Kr3ewriHQBorTeEtGy2RMesFktR05zWWsqlwWs3jvY7raeU2RxTZ0JafYrcG2YHuw5bxd8qgsyRdlcSi/XK1Gr32KBoFCVtIsyV1OfhBtwxeIg4pJdBgZH6VvIKqDEeuvoLCsREIaRCISw5LguufHTWe+mBEj3rxNbL8EJEBc0Kcn7N46MflBHxllUMFz64lbqwx2RgQk6X7Z41hhUfVr3wBEYt9lg9xeETXNxkOSN28/uTbFM9I5Fi5YqICsJGf88JfEjMBgT4efEUGKFq8wC55gFhSZI3b...
