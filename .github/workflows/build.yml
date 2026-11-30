@@ -104,5 +104,5 @@ jobs:
           echo "AntForestPort ${{ env.VERSION }} - $(date '+%Y-%m-%d %H:%M:%S')" > DOWNLOAD.txt
           git add -A
           git commit -m "ci: publish dylibs ${{ env.VERSION }}" -q
-          git push -f origin dist 2>&1 | tail -3
+          git push -f origin HEAD:dist
           echo "已发布到 dist 分支"
