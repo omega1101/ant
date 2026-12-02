@@ -1078,33 +1078,45 @@ static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过�
     if (total > old) [d setInteger:total forKey:k];  // 取当天最大值作为目标总数
 }
 
-// v4.7.9：生成各类进度汇总表（收尾时输出一次）。
-- (NSString *)afProgressSummary {
-    NSString *dayKey = getCurrentDateString();
-    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
-    NSArray *cats = @[@"领奖", @"寻宝", @"摸鱼", @"农场", @"庄园", @"海洋"];
-    NSMutableArray *lines = [NSMutableArray arrayWithObject:@"📊 本轮任务进度"];
-    BOOL any = NO;
-    for (NSString *cat in cats) {
-        NSInteger done = [[d objectForKey:[NSString stringWithFormat:@"afp_claimcat_%@_%@", cat, dayKey]] integerValue];
-        NSString *totalKey = [NSString stringWithFormat:@"afp_total_%@_%@", cat, dayKey];
-        NSInteger total = [[d objectForKey:totalKey] integerValue];
-        if (total < done) { total = done; [d setInteger:total forKey:totalKey]; }  // v4.7.10：杜绝 X>N 倒挂
-        // v4.7.10：只显示当天有真实完成（done>0）的类别，避免"0/N 空进度行"噪音（规划了但还没领奖的瞬时状态）。
-        if (done <= 0) continue;
-        any = YES;
-        NSInteger pct = total > 0 ? MIN(100, done * 100 / total) : 0;
-        NSInteger filled = total > 0 ? MIN(10, done * 10 / total) : 0;
-        NSMutableString *bar = [NSMutableString string];
-        for (NSInteger i = 0; i < 10; i++) [bar appendString:(i < filled ? @"█" : @"░")];
-        NSString *tag = (total > 0 && done >= total) ? @"✅" : (total > 0 ? @"▸" : @"·");
-        [lines addObject:[NSString stringWithFormat:@"%@ %@ %ld/%ld [%@] %ld%%", tag, cat, (long)done, (long)total, bar, (long)pct]];
+// v4.7.11：同类任务只占一行，进度实时"原地更新"——在 logRecord 里按标记找到该类别进度行并整条替换，
+// 找不到才追加。这样面板里每类始终只有一行，数字/进度条/最近任务随每次领奖实时刷新，不再逐条刷屏。
+- (void)afUpsertCategoryProgressLine:(NSString *)cat body:(NSString *)body {
+    if (!cat.length || !body.length) return;
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self afUpsertCategoryProgressLine:cat body:body]; });
+        return;
     }
-    if (!any && afShieldSkipRoundCount <= 0) return nil;
-    if (afShieldSkipRoundCount > 0) {
-        [lines addObject:[NSString stringWithFormat:@"🛡️ 本轮保护罩跳过 %ld 位好友（不可收）", (long)afShieldSkipRoundCount]];
+    NSMutableArray *arrLog = self.logRecord;
+    if (!arrLog) return;
+    NSString *marker = [NSString stringWithFormat:@"⟳[%@]", cat];
+    NSString *newEntry = [NSString stringWithFormat:@"%@\n%@ %@", getCurrentDateTimeString(), marker, body];
+    NSInteger found = -1;
+    for (NSInteger i = (NSInteger)arrLog.count - 1; i >= 0; i--) {
+        NSString *e = arrLog[i];
+        if ([e isKindOfClass:NSString.class] && [e rangeOfString:marker].location != NSNotFound) { found = i; break; }
     }
-    return [lines componentsJoinedByString:@"\n"];
+    if (found >= 0) [arrLog replaceObjectAtIndex:found withObject:newEntry];
+    else [arrLog addObject:newEntry];
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"LogUpdated" object:nil];
+    // 落盘（与其它日志共用队列语义， serial 避免竞态）
+    static dispatch_queue_t progSaveQueue = nil;
+    static dispatch_once_t progOnce;
+    dispatch_once(&progOnce, ^{ progSaveQueue = dispatch_queue_create("com.antforest.progsave", DISPATCH_QUEUE_SERIAL); });
+    NSArray *copyLogs = [arrLog copy];
+    dispatch_async(progSaveQueue, ^{
+        @try {
+            NSData *data = [NSKeyedArchiver archivedDataWithRootObject:copyLogs requiringSecureCoding:NO error:nil];
+            if (data) [[NSUserDefaults standardUserDefaults] setObject:data forKey:@"logRecord"];
+        } @catch (NSException *e) {}
+    });
+}
+
+// v4.7.11：构造进度行内容，纯数字 "X/N（80%）· 最近：任务名"，不带进度条。
+- (NSString *)afProgressLineBody:(NSString *)cat done:(NSInteger)done total:(NSInteger)total recent:(NSString *)recent {
+    NSString *head = total > 0
+        ? [NSString stringWithFormat:@"%ld/%ld（%ld%%）", (long)done, (long)total, (long)MIN(100, done * 100 / total)]
+        : [NSString stringWithFormat:@"第%ld项", (long)done];
+    return recent.length ? [NSString stringWithFormat:@"%@ · 最近：%@", head, recent] : head;
 }
 
 - (void)recordStage:(NSString *)stage {
@@ -1129,12 +1141,11 @@ static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过�
     dispatch_once(&seenOnce, ^{ seenStarts = [NSMutableSet set]; });
     if (![seenDay isEqualToString:dayKey]) { [seenStarts removeAllObjects]; seenDay = dayKey; }
 
-    // ① v4.7.9 规划日志：记录该类当天目标总数 N，并保持可见作为进度起点。
+    // ① v4.7.11 规划日志：记录该类当天目标总数 N；进度行已实时展示，规划明细静默。
     if ([stage rangeOfString:@"项待完成"].location != NSNotFound ||
         [stage rangeOfString:@"个任务，正在解析"].location != NSNotFound) {
         [self afRecordPlanTotalFromStage:stage];
-        // 「探测到 N 个任务，正在解析列表...」属于内部解析噪声，静默；「规划 N 项」保留可见。
-        if ([stage rangeOfString:@"正在解析列表"].location != NSNotFound) return;
+        return;
     }
 
     // ② 主流程"结果态"：统一识别所有领奖回包文案，归类计数并显示 ✅[类别 X/N]。
@@ -1161,13 +1172,13 @@ static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过�
         [d setInteger:done forKey:k];
         NSString *totalKey = [NSString stringWithFormat:@"afp_total_%@_%@", cat, dayKey];
         NSInteger total = [[d objectForKey:totalKey] integerValue];
-        // v4.7.10：任务会动态刷新/重试，实际完成数可能超过"规划 N 项"的瞬时值。
-        // 分母抬到至少等于完成数，杜绝 2/1 这种倒挂；并按实际完成数滚动更新总数。
+        // v4.7.10：分母抬到至少等于完成数，杜绝 2/1 倒挂。
         if (done > total) { total = done; [d setInteger:total forKey:totalKey]; }
         [seenStarts removeObject:[NSString stringWithFormat:@"%@|%@", cat, title ?: @""]];
-        out = total > 0
-            ? [NSString stringWithFormat:@"✅ [%@ %ld/%ld] 已领取“%@”", cat, (long)done, (long)total, title ?: @""]
-            : [NSString stringWithFormat:@"✅ [%@·第%ld项] 已领取“%@”", cat, (long)done, title ?: @""];
+        // v4.7.11：同类只占一行，原地实时更新进度。
+        NSString *body = [self afProgressLineBody:cat done:done total:total recent:title];
+        [self afUpsertCategoryProgressLine:cat body:body];
+        return;
     }
     // ③ 主流程"过程态"：正在完成/正在执行/正在领取/正在兑换/浏览…/本批次完毕…
     //    每个任务当天合并记一条 ▸[类别] 起点，其余过程态静默。
@@ -1188,10 +1199,12 @@ static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过�
             NSString *cat = [self afClaimCategoryForStage:stage];
             NSString *taskTitle = [self afTaskNameFromStage:stage];
             if (!cat || !taskTitle.length) return;   // 无类别/无任务名的过程态：静默
-            NSString *pair = [NSString stringWithFormat:@"%@|%@", cat, taskTitle];
-            if ([seenStarts containsObject:pair]) return;  // 同任务过程态已记过：静默
-            [seenStarts addObject:pair];
-            out = [NSString stringWithFormat:@"▸ [%@] 执行“%@”", cat, taskTitle];
+            // v4.7.11：过程态只更新该类进度行的"最近执行"，不新增行；完成数不变。
+            NSInteger done = [[d objectForKey:[NSString stringWithFormat:@"afp_claimcat_%@_%@", cat, dayKey]] integerValue];
+            NSInteger total = [[d objectForKey:[NSString stringWithFormat:@"afp_total_%@_%@", cat, dayKey]] integerValue];
+            NSString *body = [self afProgressLineBody:cat done:done total:total recent:[NSString stringWithFormat:@"%@（执行中）", taskTitle]];
+            [self afUpsertCategoryProgressLine:cat body:body];
+            return;
         }
     }
 
@@ -1206,10 +1219,12 @@ static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过�
         out = [NSString stringWithFormat:@"✅ [扩展·第%ld项] %@", (long)n, body];
     }
 
-    // ⑤ v4.7.9 收尾：本轮扫描完成/结束时输出各类进度汇总表，随后重置本轮保护罩计数。
+    // ⑤ v4.7.11 收尾：进度行已实时展示各类进度，不再输出汇总表（避免繁杂）；
+    //    仅在本轮有保护罩跳过时输出一条事件日志，随后清零本轮计数。
     if ([stage isEqualToString:@"本轮扫描完成"] || [stage hasPrefix:@"本轮扫描结束"]) {
-        NSString *summary = [self afProgressSummary];
-        if (summary.length) out = [NSString stringWithFormat:@"%@\n%@", stage, summary];
+        if (afShieldSkipRoundCount > 0) {
+            out = [NSString stringWithFormat:@"🛡️ 本轮保护罩跳过 %ld 位好友（不可收）", (long)afShieldSkipRoundCount];
+        }
         afShieldSkipRoundCount = 0;
     }
 
