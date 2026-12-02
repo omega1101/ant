@@ -374,18 +374,27 @@ static NSString *AFExtAppName(NSString *mid) {
     }
     if (!hit) return;
 
+    // v4.3.0 功能检测日志：每次回包都写一条明确判定（前缀"扩展检测·"，便于过滤）
+    AntForestManager *mgr = [AntForestManager sharedInstance];
     if (success) {
         NSInteger s = [self.successCount[hit] integerValue] + 1;
         self.successCount[hit] = @(s);
         self.failCount[hit] = @(0);
         [self saveCounter:hit prefix:kAFExtFailPrefix value:0];
+        [mgr recordStage:[NSString stringWithFormat:
+            @"扩展检测·%@ · 回包成功 ✓（累计有效 %ld 次，功能可用）",
+            AFExtTitle(hit), (long)s]];
     } else {
         NSInteger f = [self.failCount[hit] integerValue] + 1;
         self.failCount[hit] = @(f);
         [self saveCounter:hit prefix:kAFExtFailPrefix value:f];
+        [mgr recordStage:[NSString stringWithFormat:
+            @"扩展检测·%@ · 回包失败 ✗（连续 %ld/%ld 次，可能此功能在iOS不可用或参数需调整）",
+            AFExtTitle(hit), (long)f, (long)kAFExtFailThreshold]];
         if (f >= kAFExtFailThreshold) {
-            [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
-                @"扩展·%@ · 连续%ld次回包无效，今日熔断（后续可按日志删除）", AFExtTitle(hit), (long)f]];
+            [mgr recordStage:[NSString stringWithFormat:
+                @"扩展检测·%@ · 已熔断（连续%ld次无有效回包，测试后可考虑删除此模块）",
+                AFExtTitle(hit), (long)f]];
         }
     }
 }
@@ -393,16 +402,34 @@ static NSString *AFExtAppName(NSString *mid) {
 #pragma mark - 汇总
 
 - (NSString *)statusSummary {
-    NSMutableString *s = [NSMutableString stringWithString:@"扩展模块状态：\n"];
+    // v4.3.0：把状态汇总改造成"功能检测报告"，每条直接给出判定结论，便于用户测试后取舍。
+    NSMutableString *s = [NSMutableString stringWithString:@"========== 扩展模块功能检测报告 ==========\n"];
+    NSInteger valid = 0, invalid = 0, pending = 0;
     for (NSString *mid in AFExtModuleIds()) {
-        [s appendFormat:@"  %@(%@)：%@，今日%ld次，有效%ld次，连续无效%ld次%@\n",
-            AFExtTitle(mid), mid,
-            [self enabledForModule:mid] ? @"开" : @"关",
-            (long)[self.dayCount[mid] integerValue],
-            (long)[self.successCount[mid] integerValue],
-            (long)[self.failCount[mid] integerValue],
-            [self isCircuitBrokenForModule:mid] ? @" [已熔断]" : @""];
+        NSInteger ok = [self.successCount[mid] integerValue];
+        NSInteger sent = [self.dayCount[mid] integerValue];
+        BOOL broken = [self isCircuitBrokenForModule:mid];
+        NSString *verdict;
+        if (![self enabledForModule:mid]) {
+            verdict = @"已关闭";
+        } else if (ok > 0) {
+            verdict = @"✅ 有效（回包成功）"; valid++;
+        } else if (broken || (sent >= kAFExtFailThreshold)) {
+            verdict = @"❌ 无效（回包失败/熔断）"; invalid++;
+        } else if (sent == 0) {
+            verdict = @"⏸ 未发包（无 bridge 或未到调度）"; pending++;
+        } else {
+            verdict = @"⏳ 待判定（已发包未收到有效回包）"; pending++;
+        }
+        [s appendFormat:@"  %@(%@)：%@　[今日发包%ld/有效%ld/连续失败%ld%@]\n",
+            AFExtTitle(mid), mid, verdict,
+            (long)sent, (long)ok, (long)[self.failCount[mid] integerValue],
+            broken ? @"/已熔断" : @""];
     }
+    [s appendFormat:@"---- 汇总：有效 %ld / 无效 %ld / 待判定 %ld ----\n", (long)valid, (long)invalid, (long)pending];
+    [s appendString:@"判定依据：回包 success/resultCode；连续4次无有效回包自动熔断。\n"];
+    [s appendString:@"建议：✅ 保留；❌ 到面板关闭或删除代码；⏳ 再观察一轮。\n"];
+    [s appendString:@"==========================================\n"];
     return s;
 }
 
@@ -504,6 +531,12 @@ static NSString *AFExtAppName(NSString *mid) {
     [tv registerClass:[UITableViewCell class] forCellReuseIdentifier:@"afextcell"];
     [self.view addSubview:tv];
 
+    UIButton *reportBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [reportBtn setTitle:@"📋 立即生成检测报告到日志" forState:UIControlStateNormal];
+    [reportBtn addTarget:self action:@selector(generateReport) forControlEvents:UIControlEventTouchUpInside];
+    reportBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:reportBtn];
+
     UIButton *resetBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     [resetBtn setTitle:@"重置今日状态（重新发包）" forState:UIControlStateNormal];
     [resetBtn addTarget:self action:@selector(resetToday) forControlEvents:UIControlEventTouchUpInside];
@@ -517,11 +550,19 @@ static NSString *AFExtAppName(NSString *mid) {
         [tv.topAnchor constraintEqualToAnchor:tip.bottomAnchor constant:12],
         [tv.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [tv.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [tv.bottomAnchor constraintEqualToAnchor:resetBtn.topAnchor constant:-8],
+        [tv.bottomAnchor constraintEqualToAnchor:reportBtn.topAnchor constant:-8],
+        [reportBtn.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:20],
+        [reportBtn.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-20],
+        [reportBtn.bottomAnchor constraintEqualToAnchor:resetBtn.topAnchor constant:-4],
         [resetBtn.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:20],
         [resetBtn.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-20],
         [resetBtn.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-16],
     ]];
+}
+
+- (void)generateReport {
+    AntForestExtModules *ext = [AntForestExtModules sharedInstance];
+    [[AntForestManager sharedInstance] recordStage:[ext statusSummary]];
 }
 
 - (void)resetToday {
