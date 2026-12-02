@@ -435,35 +435,52 @@ static NSString *AFExtActionBody(NSString *mid) {
     // v4.7.0 真实公益捐赠：每天最多一次(localStorage 日期去重)、保守额度、跳过自营项目。
     // 端点来自 Android 逆向(Sesame-GR/XQuickEnergy)，iOS 未必支持——靠检测日志实测。
     if ([mid isEqualToString:@"eggsdonate"]) {
-        return @"var DK='__afeg_eggsdonate_'+new Date().toISOString().slice(0,10);"
-               @"try{if(localStorage.getItem(DK)){SAVE({act:0,claim:0,memo:'今日已捐蛋',fin:1});return;}}catch(e){}"
+        // v4.7.3 修复：①DK 去重标记只在 donation 明确成功后才写（旧版在 query 回包就无条件写，
+        //   导致"查询成功即视为今日已捐"，之后每轮直接早退——这正是捐蛋发包0的根因）。
+        //   ②DK key 加 v473 前缀，升级后旧的错误标记自动失效，当天可重新尝试一次。
+        //   ③活动列表/活动id/结果码均加多候选兜底，兼容 iOS 回包结构差异。
+        return @"var DK='__afeg_v473_eggs_'+new Date().toISOString().slice(0,10);"
+               @"try{if(localStorage.getItem(DK)){SAVE({act:0,claim:0,memo:'今日已捐蛋(成功)',fin:1});return;}}catch(e){}"
                @"push('com.alipay.antfarm.listActivityInfo',[{requestType:'NORMAL',sceneCode:'ANTFARM',source:'H5',version:'1.8.2302070202.46'}],function(r){"
-               @"var acts=(r&&r.activityInfos)||[];var done=0;"
-               @"for(var i=0;i<acts.length&&done<1;i++){var a=acts[i];try{"
+               @"var acts=first(r,'activityInfos',null)||first(r,'activities',null)||first(r,'activityList',null)||[];"
+               @"if(Object.prototype.toString.call(acts)!=='[object Array]')acts=[];var picked=0;"
+               @"for(var i=0;i<acts.length&&picked<1;i++){var a=acts[i];try{"
                @"if(a.projectType==='SOLDBY')continue;"
-               @"var lim=Number(a.donationLimit||0),tot=Number(a.donationTotal||0);if(lim-tot<=0)continue;"
-               @"var aid=a.activityId;if(!aid)continue;"
-               @"push('com.alipay.antfarm.donation',[{activityId:aid,donationAmount:1,requestType:'NORMAL',sceneCode:'ANTFARM',source:'H5',version:'1.8.2302070202.46'}],function(dr){if(dr&&(dr.memo==='SUCCESS'||dr.resultCode==='SUCCESS'))CLAIM++;});"
-               @"done++;CLAIM++;"
+               @"var lim=Number(first(a,'donationLimit',0)),tot=Number(first(a,'donationTotal',0));if(lim-tot<=0)continue;"
+               @"var aid=first(a,'activityId','')||first(a,'id','');if(!aid)continue;"
+               @"push('com.alipay.antfarm.donation',[{activityId:aid,donationAmount:1,requestType:'NORMAL',sceneCode:'ANTFARM',source:'H5',version:'1.8.2302070202.46'}],function(dr){"
+               @"var ok=dr&&(dr.memo==='SUCCESS'||first(dr,'resultCode','')==='SUCCESS'||first(dr,'success',false)===true);"
+               @"if(ok){CLAIM++;try{localStorage.setItem(DK,'1');}catch(e){}}"
+               @"else SAVE({act:ACT,claim:CLAIM,memo:'捐蛋回包未确认成功',fin:1});});"
+               @"picked++;"
                @"}catch(e){}}"
-               @"try{localStorage.setItem(DK,'1');}catch(e){}"
+               @"if(!picked)SAVE({act:ACT,claim:0,memo:'无可捐蛋活动(列表空/已达标)',fin:1});"
                @"});";
     }
     if ([mid isEqualToString:@"walkdonate"]) {
         // v4.7.1 修正：行走捐=捐步数做公益，不是捐公益币。链路取自 XQuickEnergy 真实实现：
         // queryWalkStep → walkDonateSignInfo → home(取 donateToken/activityId) → exchange(捐出步数)。
-        return @"var DK='__afeg_walkdonate_'+new Date().toISOString().slice(0,10);"
-               @"try{if(localStorage.getItem(DK)){SAVE({act:0,claim:0,memo:'今日已捐步',fin:1});return;}}catch(e){}"
+        // v4.7.3 修复：①DK 只在 exchange 明确成功后写（旧版在 query 回包无条件写→永久早退）。
+        //   ②步数多候选：produceQuantity / canDonateStep / availableStep / dailyStep 等递归取值。
+        //   ③donateToken/activityId 多候选递归取值，兼容 iOS 回包结构差异。
+        //   ④CLAIM 改为"捐赠成功后+1"（旧版发包即+1，虚报领奖数）。
+        return @"var DK='__afeg_v473_walk_'+new Date().toISOString().slice(0,10);"
+               @"try{if(localStorage.getItem(DK)){SAVE({act:0,claim:0,memo:'今日已捐步(成功)',fin:1});return;}}catch(e){}"
                @"var FEAT=['DAILY_STEPS_RANK_V2','STEP_BATTLE','CLUB_HOME_CARD','NEW_HOME_PAGE_STATIC','CLOUD_SDK_AUTH','STAY_ON_COMPLETE','EXTRA_TREASURE_BOX','PROP','PROPV2'];"
                @"push('alipay.antsports.walk.user.queryWalkStep',[{chInfo:'chInfo_ch_appcenter__chsub_9patch',clientOS:'android',features:FEAT,timeZone:'GMT+08:00'}],function(r){"
-               @"var steps=Number((r&&r.dailyStepModel&&r.dailyStepModel.produceQuantity)||0);if(steps<=0){SAVE({act:ACT,claim:0,memo:'无可捐步数',fin:1});return;}"
+               @"var steps=Number(first(r,'produceQuantity',0)||first(r,'canDonateStep',0)||first(r,'availableStep',0)||first(r,'canDonateQuantity',0)||0);"
+               @"if(steps<=0&&r&&r.dailyStepModel)steps=Number(first(r.dailyStepModel,'produceQuantity',0)||first(r.dailyStepModel,'stepCount',0)||0);"
+               @"if(steps<=0){SAVE({act:ACT,claim:0,memo:'无可捐步数(steps=0)',fin:1});return;}"
                @"push('alipay.charity.mobile.donate.walk.walkDonateSignInfo',[{needDonateAction:false,source:'walkDonateHome',steps:steps,timezoneId:'GMT+08:00'}]);"
                @"push('alipay.charity.mobile.donate.walk.home',[{module:'3',steps:steps,timezoneId:'GMT+08:00'}],function(h){"
-               @"var hm=(h&&h.walkDonateHomeModel)||{};var token=hm.donateToken||'';var act=(hm.walkCharityActivityModel&&hm.walkCharityActivityModel.activityId)||'';"
+               @"var token=first(h,'donateToken','')||first(h,'token','');"
+               @"var act=first(h,'activityId','')||first(h,'actId','');"
                @"if(!token||!act){SAVE({act:ACT,claim:0,memo:'无donateToken/activityId',fin:1});return;}"
-               @"push('alipay.charity.mobile.donate.walk.exchange',[{actId:act,count:steps,donateToken:token,timezoneId:'GMT+08:00',ver:0}],function(dr){if(dr&&dr.isSuccess)CLAIM++;});CLAIM++;"
+               @"push('alipay.charity.mobile.donate.walk.exchange',[{actId:act,count:steps,donateToken:token,timezoneId:'GMT+08:00',ver:0}],function(dr){"
+               @"var ok=dr&&(first(dr,'isSuccess',false)===true||first(dr,'success',false)===true||first(dr,'resultCode','')==='SUCCESS');"
+               @"if(ok){CLAIM++;try{localStorage.setItem(DK,'1');}catch(e){}}"
+               @"else SAVE({act:ACT,claim:CLAIM,memo:'捐步exchange回包未确认成功',fin:1});});"
                @"});"
-               @"try{localStorage.setItem(DK,'1');}catch(e){}"
                @"});";
     }
     return @"";
@@ -810,6 +827,7 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
     [s appendString:@"判定依据：v4.5.0 起 JS 注入 AlipayJSBridge.call，回包走前端callback；业务型回包（含数据字段、无显式失败标志）记为成功✓，仅明确失败标志才记失败✗。\n"];
     [s appendString:@"v4.6.0：检测成功后自动注入 v3.3.28 完整动作链（做任务→领奖→签到→收能量），以「扩展动作·X·发包N/领奖M」单独记日志；\"有效\"仅代表端点通，请以动作日志为准。\n"];
     [s appendString:@"v4.7.2：动作链进度改存 localStorage 且每包即时落盘，读取提前到12秒；修复领奖励跳页导致的「发包0」假象，动作日志附末包op/早退原因。\n"];
+    [s appendString:@"v4.7.3：公益模块修复——去重标记改为捐赠成功后才写(旧版查询回包即写死致永久早退)，DK key加v473前缀使旧错误标记失效；步数/活动/token多候选字段兜底；捐蛋/捐步仅在回包确认成功时+1。\n"];
     [s appendString:@"v4.7.0：捐蛋/行走捐为真实公益捐赠，默认关闭；需到面板手动开启，每天最多1次、保守额度，每次捐赠单独记日志。\n"];
     [s appendString:@"处理方式：✅ 有效→保留；❌ 无效→到「扩展模块」面板关闭该项开关即可停发；⏳ 多跑几轮再定。\n"];
     [s appendString:@"==========================================\n"];
