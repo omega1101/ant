@@ -1111,16 +1111,60 @@ static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过�
     });
 }
 
-// v4.7.11：构造进度行内容，纯数字 "X/N（80%）· 最近：任务名"，不带进度条。
-// v4.7.12：加"跳过 N"（该类当天需手动交互/跨天恢复的任务数），解释 X/N 的缺口；同类零散事件全部并入这一行。
+// v4.7.14：从海洋清理日志里提取"今日已帮/今日帮 N/20 位"的 N，按当天最大值持久化。
+//  海洋有"任务(随机逛逛)"与"清理好友/得拼图"两套玩法，后者此前未计入任何进度，导致卡片卡在 0/15。
+- (void)afRecordOceanCleanFromStage:(NSString *)stage {
+    NSArray *marks = @[@"今日已自动帮 ", @"今日已帮 ", @"今日帮 "];
+    NSString *num = nil;
+    for (NSString *mk in marks) {
+        NSRange r = [stage rangeOfString:mk];
+        if (r.location != NSNotFound) {
+            NSString *tail = [stage substringFromIndex:r.location + mk.length];
+            NSArray *pp = [tail componentsSeparatedByString:@"/"];
+            if (pp.count) num = pp[0];
+            break;
+        }
+    }
+    if (!num.length) return;
+    NSInteger v = [num integerValue];
+    if (v <= 0) return;
+    NSString *k = [NSString stringWithFormat:@"afp_ocean_clean_%@", getCurrentDateString()];
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    if (v > [[d objectForKey:k] integerValue]) [d setInteger:v forKey:k];
+}
+
+// v4.7.11：构造进度行内容，纯数字，不带进度条。
+// v4.7.12：加"跳过 N"。
+// v4.7.14：修复显示异常——①total=0 且 done=0 不再显示"第 0 项"，改为纯状态文本；
+//  ②最近文本截断到未闭合括号之前，杜绝"…好友清理（"半截括号；
+//  ③海洋类进度优先显示真实在涨的"清理 M/20位"，不再显示卡住的 0/15。
 - (NSString *)afProgressLineBody:(NSString *)cat done:(NSInteger)done total:(NSInteger)total recent:(NSString *)recent {
-    NSString *head = total > 0
-        ? [NSString stringWithFormat:@"%ld/%ld（%ld%%）", (long)done, (long)total, (long)MIN(100, done * 100 / total)]
-        : [NSString stringWithFormat:@"第%ld项", (long)done];
     NSString *dayKey = getCurrentDateString();
-    NSInteger skipped = [[NSUserDefaults.standardUserDefaults objectForKey:[NSString stringWithFormat:@"afp_skip_%@_%@", cat, dayKey]] integerValue];
-    if (skipped > 0) head = [NSString stringWithFormat:@"%@ · 跳过%ld", head, (long)skipped];
-    return recent.length ? [NSString stringWithFormat:@"%@ · 最近：%@", head, recent] : head;
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSString *head = nil;
+    if ([cat isEqualToString:@"海洋"]) {
+        NSInteger cleaned = [[d objectForKey:[NSString stringWithFormat:@"afp_ocean_clean_%@", dayKey]] integerValue];
+        if (cleaned > 0) head = [NSString stringWithFormat:@"清理 %ld/20位", (long)cleaned];
+    }
+    if (!head.length) {
+        if (total > 0) {
+            head = [NSString stringWithFormat:@"%ld/%ld（%ld%%）", (long)done, (long)total, (long)MIN(100, done * 100 / total)];
+        } else if (done > 0) {
+            head = [NSString stringWithFormat:@"已完成 %ld 项", (long)done];
+        }
+    }
+    NSInteger skipped = [[d objectForKey:[NSString stringWithFormat:@"afp_skip_%@_%@", cat, dayKey]] integerValue];
+    if (skipped > 0) head = head.length ? [NSString stringWithFormat:@"%@ · 跳过%ld", head, (long)skipped] : [NSString stringWithFormat:@"跳过%ld", (long)skipped];
+    // 最近文本清洗：先限长，再截到第一个未闭合括号之前，避免半截括号/破折号。
+    if (recent.length > 16) recent = [recent substringToIndex:16];
+    NSRange lp = [recent rangeOfString:@"（"];
+    if (lp.location != NSNotFound) recent = [recent substringToIndex:lp.location];
+    NSRange lp2 = [recent rangeOfString:@"("];
+    if (lp2.location != NSNotFound) recent = [recent substringToIndex:lp2.location];
+    recent = [recent stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if (head.length && recent.length) return [NSString stringWithFormat:@"%@ · 最近：%@", head, recent];
+    if (head.length) return head;
+    return recent.length ? [NSString stringWithFormat:@"最近：%@", recent] : @"进行中";
 }
 
 - (void)recordStage:(NSString *)stage {
@@ -1179,13 +1223,24 @@ static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过�
                           @"已拉出农场肥料", @"施肥次数已达上限", @"庄园小鸡生产的肥料",
                           @"每日连续签到", @"探测到今日连续签到", @"能量签到成功", @"已绑定",
                           @"本批次任务已执行完毕", @"今日已自动帮", @"已规划", @"候选好友",
-                          @"需手动交互完成", @"连续多次尝试未成功", @"当天拉黑", @"已自动跳过"];
+                          @"需手动交互完成", @"连续多次尝试未成功", @"当天拉黑", @"已自动跳过",
+                          // v4.7.14：海洋拼图/清理玩法全部并入进度行，不再逐条刷屏
+                          @"拼图碎片", @"清理自己的", @"的塑料瓶", @"垃圾刚被别人收走", @"接着串门",
+                          @"海域垃圾已刷新", @"自动清理已开启", @"自动任务已开启", @"好友“",
+                          @"已达每日上限", @"已达上限", @"服务端确认今日清理", @"当前处于静默期",
+                          @"本轮已成功帮助", @"已帮满 20 位好友清理", @"今日帮 "];
         });
+        // v4.7.14：结果态（已领取/领取成功/服务端确认领取）优先走完成计数，不能被事件清单吞掉。
+        BOOL looksLikeResult = ([stage rangeOfString:@"已领取"].location != NSNotFound) ||
+                               ([stage rangeOfString:@"领取成功"].location != NSNotFound);
         BOOL isEvent = NO;
-        for (NSString *mk in eventMarks) {
-            if ([stage rangeOfString:mk].location != NSNotFound) { isEvent = YES; break; }
+        if (!looksLikeResult) {
+            for (NSString *mk in eventMarks) {
+                if ([stage rangeOfString:mk].location != NSNotFound) { isEvent = YES; break; }
+            }
         }
         if (isEvent) {
+            if ([eventCat isEqualToString:@"海洋"]) [self afRecordOceanCleanFromStage:stage];  // 提取清理进度
             NSInteger done = [[d objectForKey:[NSString stringWithFormat:@"afp_claimcat_%@_%@", eventCat, dayKey]] integerValue];
             NSInteger total = [[d objectForKey:[NSString stringWithFormat:@"afp_total_%@_%@", eventCat, dayKey]] integerValue];
             NSString *recent = [self afTaskNameFromStage:stage];
