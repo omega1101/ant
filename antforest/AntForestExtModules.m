@@ -269,32 +269,64 @@ static NSString *AFExtAppName(NSString *mid) {
 
 #pragma mark - 发包
 
+// v4.4.0: 从 bridge 找到能执行 JS 的 webView（contentView / webView / 递归子视图）
+static id AFExtFindEvalTarget(id bridge) {
+    if (!bridge) return nil;
+    SEL evalSel = @selector(evaluateJavaScript:completionHandler:);
+    NSArray *candidates = @[@"contentView", @"webView", @"rvkContentView", @"psdContentView"];
+    for (NSString *name in candidates) {
+        SEL s = NSSelectorFromString(name);
+        if (![bridge respondsToSelector:s]) continue;
+        id obj = ((id (*)(id, SEL))objc_msgSend)(bridge, s);
+        if (!obj) continue;
+        if ([obj respondsToSelector:evalSel]) return obj;
+        // contentView 里再找 webView
+        SEL wvSel = NSSelectorFromString(@"webView");
+        if ([obj respondsToSelector:wvSel]) {
+            id wv = ((id (*)(id, SEL))objc_msgSend)(obj, wvSel);
+            if (wv && [wv respondsToSelector:evalSel]) return wv;
+        }
+        if ([obj isKindOfClass:UIView.class]) {
+            NSMutableArray *stack = [NSMutableArray arrayWithObject:obj];
+            while (stack.count) {
+                UIView *v = stack.lastObject;
+                [stack removeLastObject];
+                if ([v respondsToSelector:evalSel]) return v;
+                for (UIView *sub in v.subviews) [stack addObject:sub];
+            }
+        }
+    }
+    return nil;
+}
+
 - (void)flushMessageForModule:(NSString *)mid bridge:(id)bridge url:(NSString *)url {
-    if (!bridge || ![bridge respondsToSelector:@selector(_doFlushMessageQueue:url:)]) return;
     NSString *op = AFExtOperation(mid);
     if (!op.length) return;
 
-    NSString *ts = [NSString stringWithFormat:@"%ld", (long)([[NSDate date] timeIntervalSince1970] * 1000)];
-    NSString *rand = [AntForestManager getNumberRandom:12] ?: @"";
-    if (!rand.length) rand = ts;
-    NSString *callbackId = [NSString stringWithFormat:@"afext_%@_%@.%@", mid, ts, rand];
-
     NSString *req = AFExtRequestData(mid);
     NSString *appName = AFExtAppName(mid);
-    NSString *msg = [NSString stringWithFormat:
-        @"[{\"handlerName\":\"rpc\",\"data\":{\"operationType\":\"%@\",\"showError\":false,\"showLoading\":false,\"headers\":{\"source\":\"chInfo_ch_appcenter__chsub_9patch\",\"ags-source\":\"chInfo_ch_appcenter__chsub_9patch\"},\"requestData\":[%@],\"appName\":\"%@\",\"getResponse\":true},\"callbackId\":\"%@\"}]",
-        op, req, appName, callbackId];
+    // v4.4.0：改用 JS 注入，借前端 window.AlipayJSBridge.call 发包（与 v3.3.28 同通道），
+    // 回包走前端 JS callback，写入 window.__afextResult_<mid>，随后由原生读取判定。
+    // 结果键用 mid 做后缀，避免多模块并发互相覆盖。
+    NSString *resultKey = [NSString stringWithFormat:@"__afextResult_%@", mid];
+    NSString *js = [NSString stringWithFormat:
+        @"(function(){try{var B=window.AlipayJSBridge;if(!B||!B.call){window.%@='NOBRIDGE';return;}var H={source:'chInfo_ch_appcenter__chsub_9patch','ags-source':'chInfo_ch_appcenter__chsub_9patch'};B.call('rpc',{operationType:'%@',showError:false,showLoading:false,headers:H,requestData:[%@],appName:'%@',getResponse:true},function(res){try{var ok=!!(res&&(res.success===true||res.resultCode==='SUCCESS'||(res.resData&&res.resData.success===true)));var memo=(res&&(res.memo||res.resultMemo||res.resultCode))||'';window.%@=JSON.stringify({ok:ok,memo:String(memo).slice(0,120)});}catch(e){window.%@='CBERR:'+(e&&e.message);}});window.%@='SENT';}catch(e){window.%@='ERR:'+(e&&e.message);}})()",
+        resultKey, op, req, appName, resultKey, resultKey, resultKey, resultKey];
 
-    void (^send)(void) = ^{
+    SEL evalSel = @selector(evaluateJavaScript:completionHandler:);
+    id target = AFExtFindEvalTarget(bridge);
+    if (!target || ![target respondsToSelector:evalSel]) {
+        [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
+            @"扩展·%@ · 未找到可注入的WebView，跳过（%@）", AFExtTitle(mid), op]];
+        return;
+    }
+
+    void (^inject)(void) = ^{
         @try {
-            [(id<AFExtJsBridge>)bridge _doFlushMessageQueue:msg url:url];
+            ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, js, nil);
         } @catch (NSException *e) {}
     };
-    if ([NSThread isMainThread]) {
-        send();
-    } else {
-        dispatch_async(dispatch_get_main_queue(), send);
-    }
+    if ([NSThread isMainThread]) inject(); else dispatch_async(dispatch_get_main_queue(), inject);
 
     // 记账
     NSInteger cnt = [self.dayCount[mid] integerValue] + 1;
@@ -305,8 +337,44 @@ static NSString *AFExtAppName(NSString *mid) {
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     [d setDouble:now forKey:[self counterKeyForModule:mid prefix:kAFExtCooldownPrefix]];
 
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        // 读回包结果：evaluateJavaScript 读 window.<resultKey>
+        NSString *readJs = [NSString stringWithFormat:@"(function(){try{return window.%@||'PENDING';}catch(e){return 'ERR';}})()", resultKey];
+        @try {
+            ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, readJs, ^(id result, NSError *error) {
+                if (error || !result) return;
+                NSString *raw = [NSString stringWithFormat:@"%@", result];
+                BOOL ok = NO;
+                NSString *memo = @"";
+                if ([raw isEqualToString:@"SENT"] || [raw isEqualToString:@"PENDING"] ||
+                    [raw hasPrefix:@"ERR"] || [raw isEqualToString:@"NOBRIDGE"]) {
+                    // 尚未回调/无桥接：不计有效，让下次判定；NOBRIDGE/ERR 记为失败
+                    if ([raw isEqualToString:@"NOBRIDGE"] || [raw hasPrefix:@"ERR"]) ok = NO;
+                    else return;
+                } else {
+                    NSData *jd = [raw dataUsingEncoding:NSUTF8StringEncoding];
+                    NSDictionary *jo = [NSJSONSerialization JSONObjectWithData:jd options:0 error:nil];
+                    if ([jo isKindOfClass:NSDictionary.class]) {
+                        ok = [jo[@"ok"] boolValue];
+                        memo = jo[@"memo"] ?: @"";
+                    }
+                }
+                [weakSelf observeOperationType:op success:ok];
+                [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
+                    @"扩展检测·%@ · %@%@", AFExtTitle(mid), ok ? @"回包成功✓" : @"回包失败✗",
+                    memo.length ? [NSString stringWithFormat:@"（%@）", memo] : @""]];
+                // 清理，便于下轮重新判定
+                @try {
+                    NSString *clr = [NSString stringWithFormat:@"(function(){try{delete window.%@;}catch(e){}})()", resultKey];
+                    ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, clr, nil);
+                } @catch (NSException *e) {}
+            });
+        } @catch (NSException *e) {}
+    });
+
     [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
-        @"扩展·%@ · 已发包（%@，今日第%ld次）", AFExtTitle(mid), op, (long)cnt]];
+        @"扩展·%@ · 已注入JS发包（%@，今日第%ld次）", AFExtTitle(mid), op, (long)cnt]];
 }
 
 #pragma mark - 触发
