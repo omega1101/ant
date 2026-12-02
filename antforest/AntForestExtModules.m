@@ -107,7 +107,7 @@ static NSString *AFExtOperation(NSString *mid) {
         @"memberforest": @"alipay.antmember.forest.h5.queryUserCooperatePlantList",
         // v4.7.0 真实公益捐赠：检测层用只读 query op（Android 逆向，iOS 待实测）
         @"eggsdonate":   @"com.alipay.antfarm.listActivityInfo",
-        @"walkdonate":   @"alipay.antsports.walk.charity.queryProjectList",
+        @"walkdonate":   @"alipay.antsports.walk.user.queryWalkStep",
     };
     return m[mid] ?: @"";
 }
@@ -174,8 +174,8 @@ static NSString *AFExtRequestData(NSString *mid) {
         // v4.7.0 真实公益捐赠（Android 逆向参数，iOS 待实测）：
         // listActivityInfo: [{requestType:'NORMAL',sceneCode:'ANTFARM',source:'H5',version:V}]
         @"eggsdonate":   @"{\"requestType\":\"NORMAL\",\"sceneCode\":\"ANTFARM\",\"source\":\"H5\",\"version\":\"1.8.2302070202.46\"}",
-        // queryProjectList: [{chInfo,clientOS,features,index,projectListUseVertical}]
-        @"walkdonate":   [NSString stringWithFormat:@"{\"chInfo\":\"%@\",\"clientOS\":\"android\",\"features\":[\"DAILY_STEPS_RANK_V2\",\"STEP_BATTLE\",\"CLUB_HOME_CARD\",\"NEW_HOME_PAGE_STATIC\",\"CLOUD_SDK_AUTH\",\"STAY_ON_COMPLETE\",\"EXTRA_TREASURE_BOX\",\"PROP\",\"PROPV2\"],\"index\":0,\"projectListUseVertical\":true}", srcWithCh],
+        // queryWalkStep: [{chInfo,clientOS,features,timeZone}] —— 捐步数前先查可捐步数 produceQuantity
+        @"walkdonate":   [NSString stringWithFormat:@"{\"chInfo\":\"%@\",\"clientOS\":\"android\",\"features\":[\"DAILY_STEPS_RANK_V2\",\"STEP_BATTLE\",\"CLUB_HOME_CARD\",\"NEW_HOME_PAGE_STATIC\",\"CLOUD_SDK_AUTH\",\"STAY_ON_COMPLETE\",\"EXTRA_TREASURE_BOX\",\"PROP\",\"PROPV2\"],\"timeZone\":\"GMT+08:00\"}", srcWithCh],
     };
     return m[mid] ?: @"{}";
 }
@@ -450,13 +450,19 @@ static NSString *AFExtActionBody(NSString *mid) {
                @"});";
     }
     if ([mid isEqualToString:@"walkdonate"]) {
+        // v4.7.1 修正：行走捐=捐步数做公益，不是捐公益币。链路取自 XQuickEnergy 真实实现：
+        // queryWalkStep → walkDonateSignInfo → home(取 donateToken/activityId) → exchange(捐出步数)。
         return @"var DK='__afeg_walkdonate_'+new Date().toISOString().slice(0,10);"
                @"try{if(localStorage.getItem(DK)){window[RKEY]=JSON.stringify({act:0,claim:0,memo:'今日已捐步'});return;}}catch(e){}"
-               @"push('alipay.antsports.walk.charity.queryProjectList',[{chInfo:'chInfo_ch_appcenter__chsub_9patch',clientOS:'android',features:['DAILY_STEPS_RANK_V2','STEP_BATTLE','CLUB_HOME_CARD','NEW_HOME_PAGE_STATIC','CLOUD_SDK_AUTH','STAY_ON_COMPLETE','EXTRA_TREASURE_BOX','PROP','PROPV2'],index:0,projectListUseVertical:true}],function(r){"
-               @"var coins=Number((r&&r.charityCoinCount)||0);if(coins<10){window[RKEY]=JSON.stringify({act:ACT,claim:0,memo:'公益币不足10'});return;}"
-               @"var pp=(r&&r.projectPage&&r.projectPage.data)||[];var picked='';"
-               @"for(var i=0;i<pp.length;i++){var b=pp[i]&&pp[i].basicModel;if(b&&b.footballFieldStatus==='OPENING_DONATE'&&b.projectId){picked=b.projectId;break;}}"
-               @"if(picked){push('alipay.antsports.walk.charity.donate',[{chInfo:'chInfo_ch_appcenter__chsub_9patch',clientOS:'android',donateCharityCoin:10,features:['DAILY_STEPS_RANK_V2','STEP_BATTLE','CLUB_HOME_CARD','NEW_HOME_PAGE_STATIC','CLOUD_SDK_AUTH','STAY_ON_COMPLETE','EXTRA_TREASURE_BOX','PROP','PROPV2'],projectId:picked}],function(dr){if(dr&&dr.resultCode==='SUCCESS')CLAIM++;});CLAIM++;}"
+               @"var FEAT=['DAILY_STEPS_RANK_V2','STEP_BATTLE','CLUB_HOME_CARD','NEW_HOME_PAGE_STATIC','CLOUD_SDK_AUTH','STAY_ON_COMPLETE','EXTRA_TREASURE_BOX','PROP','PROPV2'];"
+               @"push('alipay.antsports.walk.user.queryWalkStep',[{chInfo:'chInfo_ch_appcenter__chsub_9patch',clientOS:'android',features:FEAT,timeZone:'GMT+08:00'}],function(r){"
+               @"var steps=Number((r&&r.dailyStepModel&&r.dailyStepModel.produceQuantity)||0);if(steps<=0){window[RKEY]=JSON.stringify({act:ACT,claim:0,memo:'无可捐步数'});return;}"
+               @"push('alipay.charity.mobile.donate.walk.walkDonateSignInfo',[{needDonateAction:false,source:'walkDonateHome',steps:steps,timezoneId:'GMT+08:00'}]);"
+               @"push('alipay.charity.mobile.donate.walk.home',[{module:'3',steps:steps,timezoneId:'GMT+08:00'}],function(h){"
+               @"var hm=(h&&h.walkDonateHomeModel)||{};var token=hm.donateToken||'';var act=(hm.walkCharityActivityModel&&hm.walkCharityActivityModel.activityId)||'';"
+               @"if(!token||!act){window[RKEY]=JSON.stringify({act:ACT,claim:0,memo:'无donateToken/activityId'});return;}"
+               @"push('alipay.charity.mobile.donate.walk.exchange',[{actId:act,count:steps,donateToken:token,timezoneId:'GMT+08:00',ver:0}],function(dr){if(dr&&dr.isSuccess)CLAIM++;});CLAIM++;"
+               @"});"
                @"try{localStorage.setItem(DK,'1');}catch(e){}"
                @"});";
     }
@@ -802,7 +808,7 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
         @"memberforest": @"会员森林合种树：拉取合种树/区域树列表（查询类）",
         // v4.7.0 真实公益捐赠 —— 默认关闭，手动开启后每天最多捐一次
         @"eggsdonate":   @"捐蛋·公益（默认关）：庄园爱心蛋捐给公益项目，每次1颗、每天1次。真实公益行为，不可逆，请谨慎开启",
-        @"walkdonate":   @"行走捐·公益（默认关）：运动公益币捐给公益项目，每次10币、每天1次。真实公益行为，不可逆，请谨慎开启",
+        @"walkdonate":   @"行走捐·公益（默认关）：把当日可捐步数捐给公益项目(捐步数换公益金)，每天1次。真实公益行为，不可逆，请谨慎开启",
     };
     return m[mid] ?: @"扩展模块";
 }
