@@ -570,8 +570,7 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
     SEL evalSel = @selector(evaluateJavaScript:completionHandler:);
     id target = AFExtFindEvalTarget(bridge);
     if (!target || ![target respondsToSelector:evalSel]) {
-        [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
-            @"扩展·%@ · 未找到可注入的WebView，跳过（%@）", AFExtTitle(mid), op]];
+        // v4.7.5：未进入对应容器属常态，静默跳过，不再刷日志
         return;
     }
 
@@ -616,11 +615,13 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
                 } else {
                     memo = [NSString stringWithFormat:@"JS异常:%@", [raw substringToIndex:MIN((NSUInteger)40, raw.length)]];
                 }
-                // 无论成功失败都记判定，让日志对每个功能给出确定性结论
+                // v4.7.5：成功静默（不再逐条刷"回包成功✓"），只在失败时给明确异常提示
                 [weakSelf observeOperationType:op success:ok];
-                [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
-                    @"扩展检测·%@ · %@%@", AFExtTitle(mid), ok ? @"回包成功✓" : @"回包失败✗",
-                    memo.length ? [NSString stringWithFormat:@"（%@）", memo] : @""]];
+                if (!ok) {
+                    [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
+                        @"⚠️ 扩展异常·%@ · 检测回包失败✗（%@）", AFExtTitle(mid),
+                        memo.length ? memo : @"无有效回包"]];
+                }
 
                 // v4.7.2：query 判定成功后，额外注入 v3.3.28 完整动作链（做任务→领奖→签到→收能量）。
                 // 动作链进度实时写 localStorage + window；读取提前到 12 秒，降低被领奖励流程跳转销毁的概率。
@@ -652,12 +653,11 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
             });
         } @catch (NSException *e) {
             [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
-                @"扩展检测·%@ · 回包失败✗（读取WebView异常）", AFExtTitle(mid)]];
+                @"⚠️ 扩展异常·%@ · 回包失败（读取WebView异常）", AFExtTitle(mid)]];
         }
     });
 
-    [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
-        @"扩展·%@ · 已注入JS发包（%@，今日第%ld次）", AFExtTitle(mid), op, (long)cnt]];
+    // v4.7.5：成功发包为常态，静默不再逐条记日志（异常仍由检测/动作/熔断分支提示）
 }
 
 // v4.7.2：延迟读取动作链执行结果。优先读 localStorage（页面跳转后仍在），window 作兜底。
@@ -691,15 +691,24 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
             [detail appendFormat:@"发包%ld / 领取动作%ld", (long)act, (long)claim];
             if (lastOp.length) [detail appendFormat:@" / 末包%@", lastOp];
             if (memo.length) [detail appendFormat:@" / %@", memo];
-            if (act > 0 || claim > 0) {
+            // v4.7.5：普通模块成功静默；公益捐赠成功单独高亮（用户要求每次捐赠单独记日志）；
+            // 只有真异常（NONE/JS异常/发包异常/cb异常/无可捐原因外的失败）才给 ⚠️ 提示。
+            BOOL charity = [mid isEqualToString:@"eggsdonate"] || [mid isEqualToString:@"walkdonate"];
+            BOOL benignMemo = [memo rangeOfString:@"今日已捐"].location != NSNotFound;
+            BOOL hardFail = [raw isEqualToString:@"NONE"] ||
+                [memo rangeOfString:@"异常"].location != NSNotFound ||
+                [memo rangeOfString:@"无AlipayJSBridge"].location != NSNotFound;
+            if (charity && claim > 0) {
                 [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
-                    @"扩展动作·%@ · %@（%@）", AFExtTitle(mid),
-                    fin ? @"执行完成" : @"已发包（页面跳转可能中断后续链）", detail]];
-            } else {
+                    @"✅ 公益捐赠成功·%@（%@）", AFExtTitle(mid), detail]];
+            } else if (hardFail) {
                 [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
-                    @"扩展动作·%@ · 未产生领取动作（%@）%@", AFExtTitle(mid), detail,
-                    [raw isEqualToString:@"NONE"] ? @"｜进度未落盘，疑页面已销毁" : @""]];
+                    @"⚠️ 扩展异常·%@ · 动作链未完成（%@）", AFExtTitle(mid), detail]];
+            } else if (!benignMemo && act == 0 && claim == 0) {
+                [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
+                    @"⚠️ 扩展异常·%@ · 本轮无动作（%@）", AFExtTitle(mid), detail]];
             }
+            // 其余（普通模块发包成功、公益"今日已捐/无可捐"正常去重）静默
             // 清理 window/localStorage，便于下一轮重新统计
             @try {
                 NSString *clr = [NSString stringWithFormat:
@@ -716,7 +725,7 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
     if (![self enabledForModule:mid]) return;
     if ([self isCircuitBrokenForModule:mid]) {
         [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
-            @"扩展·%@ · 连续%ld次无有效回包，今日已熔断（可在日志确认后删除此模块）",
+            @"⚠️ 扩展异常·%@ · 连续%ld次无有效回包，今日已熔断（可到面板关闭此模块）",
             AFExtTitle(mid), (long)kAFExtFailThreshold]];
         return;
     }
@@ -782,19 +791,17 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
         self.successCount[hit] = @(s);
         self.failCount[hit] = @(0);
         [self saveCounter:hit prefix:kAFExtFailPrefix value:0];
-        [mgr recordStage:[NSString stringWithFormat:
-            @"扩展检测·%@ · 回包成功 ✓（累计有效 %ld 次，功能可用）",
-            AFExtTitle(hit), (long)s]];
+        // v4.7.5：成功静默，不再刷"回包成功✓"
     } else {
         NSInteger f = [self.failCount[hit] integerValue] + 1;
         self.failCount[hit] = @(f);
         [self saveCounter:hit prefix:kAFExtFailPrefix value:f];
         [mgr recordStage:[NSString stringWithFormat:
-            @"扩展检测·%@ · 回包失败 ✗（连续 %ld/%ld 次，可能此功能在iOS不可用或参数需调整）",
+            @"⚠️ 扩展异常·%@ · 回包失败✗（连续 %ld/%ld 次，可能此功能在iOS不可用或参数需调整）",
             AFExtTitle(hit), (long)f, (long)kAFExtFailThreshold]];
         if (f >= kAFExtFailThreshold) {
             [mgr recordStage:[NSString stringWithFormat:
-                @"扩展检测·%@ · 已熔断（连续%ld次无有效回包，测试后可考虑删除此模块）",
+                @"⚠️ 扩展异常·%@ · 已熔断（连续%ld次无有效回包，可到面板关闭此模块）",
                 AFExtTitle(hit), (long)f]];
         }
     }
@@ -803,40 +810,28 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
 #pragma mark - 汇总
 
 - (NSString *)statusSummary {
-    // v4.3.0：把状态汇总改造成"功能检测报告"，每条直接给出判定结论，便于用户测试后取舍。
-    NSMutableString *s = [NSMutableString stringWithString:@"========== 扩展模块功能检测报告 ==========\n"];
-    NSInteger valid = 0, invalid = 0, pending = 0;
+    // v4.7.5：去掉冗长检测报告——全绿时只回一行"全部正常"，仅在有异常模块时列出异常项。
+    NSMutableString *abnormal = [NSMutableString string];
+    NSInteger total = 0, problem = 0;
     for (NSString *mid in AFExtModuleIds()) {
+        if (![self enabledForModule:mid]) continue;
+        total++;
         NSInteger ok = [self.successCount[mid] integerValue];
         NSInteger sent = [self.dayCount[mid] integerValue];
         BOOL broken = [self isCircuitBrokenForModule:mid];
-        NSString *verdict;
-        if (![self enabledForModule:mid]) {
-            verdict = @"已关闭";
-        } else if (ok > 0) {
-            verdict = @"✅ 有效（回包成功）"; valid++;
-        } else if (broken || (sent >= kAFExtFailThreshold)) {
-            verdict = @"❌ 无效（回包失败/熔断）"; invalid++;
-        } else if (sent == 0) {
-            verdict = @"⏸ 未发包（无 bridge 或未到调度）"; pending++;
-        } else {
-            verdict = @"⏳ 待判定（已发包未收到有效回包）"; pending++;
+        if (broken) {
+            problem++;
+            [abnormal appendFormat:@"\n  ⚠️ %@(%@)：已熔断，建议到面板关闭", AFExtTitle(mid), mid];
+        } else if (ok == 0 && sent >= kAFExtFailThreshold) {
+            problem++;
+            [abnormal appendFormat:@"\n  ⚠️ %@(%@)：连续%ld次无有效回包", AFExtTitle(mid), mid,
+                (long)[self.failCount[mid] integerValue]];
         }
-        [s appendFormat:@"  %@(%@)：%@　[今日发包%ld/有效%ld/连续失败%ld%@]\n",
-            AFExtTitle(mid), mid, verdict,
-            (long)sent, (long)ok, (long)[self.failCount[mid] integerValue],
-            broken ? @"/已熔断" : @""];
     }
-    [s appendFormat:@"---- 汇总：有效 %ld / 无效 %ld / 待判定 %ld ----\n", (long)valid, (long)invalid, (long)pending];
-    [s appendString:@"判定依据：v4.5.0 起 JS 注入 AlipayJSBridge.call，回包走前端callback；业务型回包（含数据字段、无显式失败标志）记为成功✓，仅明确失败标志才记失败✗。\n"];
-    [s appendString:@"v4.6.0：检测成功后自动注入 v3.3.28 完整动作链（做任务→领奖→签到→收能量），以「扩展动作·X·发包N/领奖M」单独记日志；\"有效\"仅代表端点通，请以动作日志为准。\n"];
-    [s appendString:@"v4.7.2：动作链进度改存 localStorage 且每包即时落盘，读取提前到12秒；修复领奖励跳页导致的「发包0」假象，动作日志附末包op/早退原因。\n"];
-    [s appendString:@"v4.7.3：公益模块修复——去重标记改为捐赠成功后才写(旧版查询回包即写死致永久早退)，DK key加v473前缀使旧错误标记失效；步数/活动/token多候选字段兜底；捐蛋/捐步仅在回包确认成功时+1。\n"];
-    [s appendString:@"v4.7.4：行走捐对齐XQuickEnergy权威参数(features补全14项/timeZone改Asia/Shanghai)；修复早退memo被后续SAVE覆盖的日志bug(加MEMO/STOP不再抹掉原因)；取不到步数时把回包结构打进日志便于精确对齐；DK key改v474。\n"];
-    [s appendString:@"v4.7.0：捐蛋/行走捐为真实公益捐赠，默认关闭；需到面板手动开启，每天最多1次、保守额度，每次捐赠单独记日志。\n"];
-    [s appendString:@"处理方式：✅ 有效→保留；❌ 无效→到「扩展模块」面板关闭该项开关即可停发；⏳ 多跑几轮再定。\n"];
-    [s appendString:@"==========================================\n"];
-    return s;
+    if (problem == 0) {
+        return [NSString stringWithFormat:@"扩展模块自检：%ld/%ld 项全部正常，无异常", (long)total, (long)total];
+    }
+    return [NSString stringWithFormat:@"⚠️ 扩展模块自检：%ld/%ld 项异常%@", (long)problem, (long)total, abnormal];
 }
 
 - (void)resetCooldownForModule:(NSString *)moduleId {
