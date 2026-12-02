@@ -486,6 +486,47 @@ static NSString *AFExtActionBody(NSString *mid) {
                @"});"
                @"});";
     }
+    // v4.7.6：补齐果园4项真实领奖动作链（此前 AFExtActionBody 对果园返回空串→只探活不领奖）。
+    // 接口与参数取自 XQuickEnergy AntOrchardRpcCall + v3.3.28 反编译端点表。
+    if ([mid isEqualToString:@"orchard"]) {
+        // 果园增强：orchardListTask 查任务 → TRIGGER/ADD_HOME 类 finishTask 完成 → triggerTbTask 领已完成奖。
+        return @"var V='0.1.2411251623.29',S='ch_appcenter__chsub_9patch';"
+               @"push('com.alipay.antfarm.orchardListTask',[{plantHiddenMMC:'false',requestType:'NORMAL',sceneCode:'ORCHARD',source:S,version:V}],function(r){"
+               @"var sts=walk(r,'taskStatus',[],0),tids=walk(r,'taskId',[],0),scs=walk(r,'sceneCode',[],0),acts=walk(r,'actionType',[],0),plts=walk(r,'taskPlantType',[],0);"
+               @"for(var i=0;i<tids.length;i++){var tid=tids[i];if(typeof tid!=='string'||!tid)continue;"
+               @"var st=String(sts[i]||''),ac=String(acts[i]||''),sc=String(scs[i]||'ORCHARD');"
+               @"if(st==='TODO'&&(ac==='TRIGGER'||ac==='ADD_HOME'||ac==='PUSH_SUBSCRIBE')){push('com.alipay.antiep.finishTask',[{outBizNo:UID+'_'+Date.now()+'_'+i,requestType:'NORMAL',sceneCode:sc,source:S,taskType:tid,userId:UID,version:V}]);}"
+               @"if(st==='FINISHED'){push('com.alipay.antfarm.triggerTbTask',[{requestType:'NORMAL',sceneCode:'ORCHARD',source:S,taskId:tid,taskPlantType:String(plts[i]||''),version:V}],function(d){if(okr(d))CLAIM++;});}"
+               @"}"
+               @"});";
+    }
+    if ([mid isEqualToString:@"orchardsign"]) {
+        // 果园签到：orchardListTask 查 signTaskInfo.currentSignItem.signed → 未签则 orchardSign。
+        return @"var V='0.1.2411251623.29',S='ch_appcenter__chsub_9patch';"
+               @"push('com.alipay.antfarm.orchardListTask',[{plantHiddenMMC:'false',requestType:'NORMAL',sceneCode:'ORCHARD',source:S,version:V}],function(r){"
+               @"var signed=first(r,'signed',null);"
+               @"if(signed===false||signed===0||signed==='false'||signed==='0'){"
+               @"push('com.alipay.antfarm.orchardSign',[{requestType:'NORMAL',sceneCode:'ORCHARD',signScene:'ANTFARM_ORCHARD_SIGN_V2',source:S,version:V}],function(d){if(okr(d))CLAIM++;});}"
+               @"});";
+    }
+    if ([mid isEqualToString:@"orchardfert"]) {
+        // 果园领肥料包：extraInfoGet 查 fertilizerPacket.status=='todayFertilizerWaitTake' → extraInfoSet 领取。
+        return @"var V='0.1.2411251623.29',S='ch_appcenter__chsub_9patch';"
+               @"push('com.alipay.antorchard.extraInfoGet',[{from:'entry',requestType:'NORMAL',sceneCode:'FUGUO',source:S,version:V}],function(r){"
+               @"var st=first(r,'status','');"
+               @"if(String(st).indexOf('todayFertilizerWaitTake')>=0){"
+               @"push('com.alipay.antorchard.extraInfoSet',[{bizCode:'fertilizerPacket',bizParam:{action:'queryCollectFertilizerPacket'},requestType:'NORMAL',sceneCode:'ORCHARD',source:S,version:V}],function(d){if(okr(d))CLAIM++;});}"
+               @"});";
+    }
+    if ([mid isEqualToString:@"orcharddraw"]) {
+        // 果园抽奖（七日礼包）：orchardIndex 查 lotteryPlusInfo.userEverydayGiftItems 未 received 的 → drawLottery。
+        return @"var V='0.1.2411251623.29',S='ch_appcenter__chsub_9patch';"
+               @"push('com.alipay.antfarm.orchardIndex',[{inHomepage:'true',requestType:'NORMAL',sceneCode:'ORCHARD',source:S,version:V}],function(r){"
+               @"var rcs=walk(r,'received',[],0),need=false;"
+               @"for(var i=0;i<rcs.length;i++){if(rcs[i]===false||rcs[i]===0||rcs[i]==='false'){need=true;break;}}"
+               @"if(need){push('com.alipay.antorchard.drawLottery',[{lotteryScene:'receiveLotteryPlus',requestType:'NORMAL',sceneCode:'ORCHARD',source:S,version:V}],function(d){if(okr(d))CLAIM++;});}"
+               @"});";
+    }
     return @"";
 }
 
@@ -512,6 +553,8 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
     [js appendString:@"function walk(o,key,out,d){if(o==null||d>6)return out;if(Object.prototype.toString.call(o)==='[object Array]'){for(var i=0;i<o.length;i++)walk(o[i],key,out,d+1);return out;}if(typeof o!=='object')return out;for(var k in o){if(!Object.prototype.hasOwnProperty.call(o,k))continue;if(k===key)out.push(o[k]);walk(o[k],key,out,d+1);}return out;}"];
     [js appendString:@"function first(o,key,def){var a=walk(o,key,[],0);return a.length?a[0]:def;}"];
     [js appendString:@"function strs(o,key,lim){var a=walk(o,key,[],0),r=[],seen={};for(var i=0;i<a.length;i++){var v=a[i];if(typeof v!=='string'||!v||v.length>120)continue;if(seen[v])continue;seen[v]=1;r.push(v);if(lim&&r.length>=lim)break;}return r;}"];
+    // v4.7.6：果园领奖回包判定（resultCode 100/SUCCESS 或 success=true，宽松兜底有数据字段）。
+    [js appendString:@"function okr(x){if(!x||typeof x!=='object')return false;var rc=String(first(x,'resultCode',''));if(rc==='100'||rc==='SUCCESS'||first(x,'success',false)===true)return true;try{return Object.keys(x).length>0;}catch(e){return false;}};"];
     [js appendString:@"function push(op,req,cb){Q.push({op:op,req:req,cb:cb});}"];
     [js appendString:@"function done(){DONE=1;SAVE({act:ACT,claim:CLAIM,q:IDX,fin:1});}"];
     // 发包前 ACT++ 并即时落盘；getResponse 统一 true 保证 callback 触发推动队列；回包后再记一次领奖数。
@@ -694,6 +737,8 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
             // v4.7.5：普通模块成功静默；公益捐赠成功单独高亮（用户要求每次捐赠单独记日志）；
             // 只有真异常（NONE/JS异常/发包异常/cb异常/无可捐原因外的失败）才给 ⚠️ 提示。
             BOOL charity = [mid isEqualToString:@"eggsdonate"] || [mid isEqualToString:@"walkdonate"];
+            BOOL orchard = [mid isEqualToString:@"orchard"] || [mid isEqualToString:@"orchardsign"] ||
+                [mid isEqualToString:@"orchardfert"] || [mid isEqualToString:@"orcharddraw"];
             BOOL benignMemo = [memo rangeOfString:@"今日已捐"].location != NSNotFound;
             BOOL hardFail = [raw isEqualToString:@"NONE"] ||
                 [memo rangeOfString:@"异常"].location != NSNotFound ||
@@ -701,6 +746,10 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
             if (charity && claim > 0) {
                 [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
                     @"✅ 公益捐赠成功·%@（%@）", AFExtTitle(mid), detail]];
+            } else if (orchard && claim > 0) {
+                // v4.7.6：果园4项补齐真实领奖链后，领奖成功单独高亮，便于用户确认领奖确实发生。
+                [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
+                    @"✅ 果园领奖成功·%@（%@）", AFExtTitle(mid), detail]];
             } else if (hardFail) {
                 [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
                     @"⚠️ 扩展异常·%@ · 动作链未完成（%@）", AFExtTitle(mid), detail]];
@@ -854,7 +903,7 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
         @"goldenbean": @"金豆：拉取金豆首页任务并领取",
         @"loanpromo":  @"消费金推广：拉取签到页并领取签到奖励",
         @"neverland":  @"保护地：拉取保护地基信息与巡护任务",
-        @"orchard":    @"果园增强：拉取果园首页任务并领取",
+        @"orchard":    @"果园增强：拉取果园任务列表，完成待办任务并领取已完成奖励",
         // v4.5.0
         @"orchardsign":  @"果园签到：每日果园签到（ANTFARM_ORCHARD_SIGN_V2）",
         @"orchardfert":  @"果园领肥料包：查询并领取果园肥料包",
