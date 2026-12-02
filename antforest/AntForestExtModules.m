@@ -436,7 +436,7 @@ static NSString *AFExtActionBody(NSString *mid) {
     // 端点来自 Android 逆向(Sesame-GR/XQuickEnergy)，iOS 未必支持——靠检测日志实测。
     if ([mid isEqualToString:@"eggsdonate"]) {
         return @"var DK='__afeg_eggsdonate_'+new Date().toISOString().slice(0,10);"
-               @"try{if(localStorage.getItem(DK)){window[RKEY]=JSON.stringify({act:0,claim:0,memo:'今日已捐蛋'});return;}}catch(e){}"
+               @"try{if(localStorage.getItem(DK)){SAVE({act:0,claim:0,memo:'今日已捐蛋',fin:1});return;}}catch(e){}"
                @"push('com.alipay.antfarm.listActivityInfo',[{requestType:'NORMAL',sceneCode:'ANTFARM',source:'H5',version:'1.8.2302070202.46'}],function(r){"
                @"var acts=(r&&r.activityInfos)||[];var done=0;"
                @"for(var i=0;i<acts.length&&done<1;i++){var a=acts[i];try{"
@@ -453,14 +453,14 @@ static NSString *AFExtActionBody(NSString *mid) {
         // v4.7.1 修正：行走捐=捐步数做公益，不是捐公益币。链路取自 XQuickEnergy 真实实现：
         // queryWalkStep → walkDonateSignInfo → home(取 donateToken/activityId) → exchange(捐出步数)。
         return @"var DK='__afeg_walkdonate_'+new Date().toISOString().slice(0,10);"
-               @"try{if(localStorage.getItem(DK)){window[RKEY]=JSON.stringify({act:0,claim:0,memo:'今日已捐步'});return;}}catch(e){}"
+               @"try{if(localStorage.getItem(DK)){SAVE({act:0,claim:0,memo:'今日已捐步',fin:1});return;}}catch(e){}"
                @"var FEAT=['DAILY_STEPS_RANK_V2','STEP_BATTLE','CLUB_HOME_CARD','NEW_HOME_PAGE_STATIC','CLOUD_SDK_AUTH','STAY_ON_COMPLETE','EXTRA_TREASURE_BOX','PROP','PROPV2'];"
                @"push('alipay.antsports.walk.user.queryWalkStep',[{chInfo:'chInfo_ch_appcenter__chsub_9patch',clientOS:'android',features:FEAT,timeZone:'GMT+08:00'}],function(r){"
-               @"var steps=Number((r&&r.dailyStepModel&&r.dailyStepModel.produceQuantity)||0);if(steps<=0){window[RKEY]=JSON.stringify({act:ACT,claim:0,memo:'无可捐步数'});return;}"
+               @"var steps=Number((r&&r.dailyStepModel&&r.dailyStepModel.produceQuantity)||0);if(steps<=0){SAVE({act:ACT,claim:0,memo:'无可捐步数',fin:1});return;}"
                @"push('alipay.charity.mobile.donate.walk.walkDonateSignInfo',[{needDonateAction:false,source:'walkDonateHome',steps:steps,timezoneId:'GMT+08:00'}]);"
                @"push('alipay.charity.mobile.donate.walk.home',[{module:'3',steps:steps,timezoneId:'GMT+08:00'}],function(h){"
                @"var hm=(h&&h.walkDonateHomeModel)||{};var token=hm.donateToken||'';var act=(hm.walkCharityActivityModel&&hm.walkCharityActivityModel.activityId)||'';"
-               @"if(!token||!act){window[RKEY]=JSON.stringify({act:ACT,claim:0,memo:'无donateToken/activityId'});return;}"
+               @"if(!token||!act){SAVE({act:ACT,claim:0,memo:'无donateToken/activityId',fin:1});return;}"
                @"push('alipay.charity.mobile.donate.walk.exchange',[{actId:act,count:steps,donateToken:token,timezoneId:'GMT+08:00',ver:0}],function(dr){if(dr&&dr.isSuccess)CLAIM++;});CLAIM++;"
                @"});"
                @"try{localStorage.setItem(DK,'1');}catch(e){}"
@@ -469,22 +469,35 @@ static NSString *AFExtActionBody(NSString *mid) {
     return @"";
 }
 
+// v4.7.2 修复要点（解决"检测全有效但动作全发包0"）：
+//  1) 进度同时写 localStorage + window：H5 页面跳转会销毁 window，但同源 localStorage 跨页面保留，
+//     原生读取时优先读 localStorage，不再因页面跳走而读到 NONE。
+//  2) 每发出一个包就立即 SAVE 一次（ACT++ 在发包时而非回包时），即使动作链被中途打断，
+//     也能如实反映"已发包N"，消除"发包0"假象，并能从 op/memo 看出卡在哪一步。
+//  3) getResponse 统一为 true，无论业务方是否要回包，callback 都会触发并推动队列，避免队列卡死。
+//  4) GAP 从 1200ms 降到 350ms：领奖励流程会连续跳转 H5，缩短间隔让动作链在页面存活期内尽量多发。
+//  5) body 里的早退分支（今日已捐/无可捐步数等）改用 SAVE 写入 fin 标记。
 static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appName) {
     NSString *body = AFExtActionBody(mid);
     if (!body.length) return nil;
     NSString *rk = [NSString stringWithFormat:@"__afextActions_%@", mid];
     NSMutableString *js = [NSMutableString stringWithString:@"(function(){try{"];
-    [js appendFormat:@"var RKEY='%@',B=window.AlipayJSBridge;if(!B||!B.call)return;var H={source:'chInfo_ch_appcenter__chsub_9patch','ags-source':'chInfo_ch_appcenter__chsub_9patch'};var UID='%@',AFAPP='%@';", rk, uid ?: @"", appName ?: @"antfarm"];
-    [js appendString:@"var Q=[],IDX=0,GAP=1200,ACT=0,CLAIM=0;"];
+    [js appendFormat:@"var RKEY='%@',B=window.AlipayJSBridge;"
+        @"function SAVE(o){o=o||{};var s=JSON.stringify(o);try{localStorage.setItem(RKEY,s);}catch(e){}try{window[RKEY]=s;}catch(e){}};"
+        @"if(!B||!B.call){SAVE({act:0,claim:0,memo:'页面无AlipayJSBridge',fin:1});return;}"
+        @"var H={source:'chInfo_ch_appcenter__chsub_9patch','ags-source':'chInfo_ch_appcenter__chsub_9patch'};"
+        @"var UID='%@',AFAPP='%@';", rk, uid ?: @"", appName ?: @"antfarm"];
+    [js appendString:@"var Q=[],IDX=0,GAP=350,ACT=0,CLAIM=0,DONE=0;"];
     [js appendString:@"function walk(o,key,out,d){if(o==null||d>6)return out;if(Object.prototype.toString.call(o)==='[object Array]'){for(var i=0;i<o.length;i++)walk(o[i],key,out,d+1);return out;}if(typeof o!=='object')return out;for(var k in o){if(!Object.prototype.hasOwnProperty.call(o,k))continue;if(k===key)out.push(o[k]);walk(o[k],key,out,d+1);}return out;}"];
     [js appendString:@"function first(o,key,def){var a=walk(o,key,[],0);return a.length?a[0]:def;}"];
     [js appendString:@"function strs(o,key,lim){var a=walk(o,key,[],0),r=[],seen={};for(var i=0;i<a.length;i++){var v=a[i];if(typeof v!=='string'||!v||v.length>120)continue;if(seen[v])continue;seen[v]=1;r.push(v);if(lim&&r.length>=lim)break;}return r;}"];
     [js appendString:@"function push(op,req,cb){Q.push({op:op,req:req,cb:cb});}"];
-    [js appendString:@"function done(){window[RKEY]=JSON.stringify({act:ACT,claim:CLAIM,q:IDX});}"];
-    [js appendString:@"function next(){if(IDX>=Q.length){done();return;}var t=Q[IDX++];try{B.call('rpc',{operationType:t.op,showError:false,showLoading:false,headers:H,requestData:t.req,appName:AFAPP,getResponse:!!t.cb},function(r){ACT++;if(t.cb){try{t.cb(r);}catch(e){}}if(IDX<Q.length)setTimeout(next,GAP);else done();});}catch(e){if(IDX<Q.length)setTimeout(next,GAP);else done();}}"];
-    [js appendString:@"function run(){if(Q.length)setTimeout(next,0);else done();}"];
+    [js appendString:@"function done(){DONE=1;SAVE({act:ACT,claim:CLAIM,q:IDX,fin:1});}"];
+    // 发包前 ACT++ 并即时落盘；getResponse 统一 true 保证 callback 触发推动队列；回包后再记一次领奖数。
+    [js appendString:@"function next(){if(IDX>=Q.length){done();return;}var t=Q[IDX++];ACT++;SAVE({act:ACT,claim:CLAIM,q:IDX,op:t.op,run:1});try{B.call('rpc',{operationType:t.op,showError:false,showLoading:false,headers:H,requestData:t.req,appName:AFAPP,getResponse:true},function(r){if(t.cb){try{t.cb(r);}catch(e){}}SAVE({act:ACT,claim:CLAIM,q:IDX,run:1});if(IDX<Q.length)setTimeout(next,GAP);else done();});}catch(e){SAVE({act:ACT,claim:CLAIM,q:IDX,memo:'发包异常:'+String(e&&e.message),run:1});if(IDX<Q.length)setTimeout(next,GAP);else done();}}"];
+    [js appendString:@"function run(){SAVE({act:0,claim:0,q:0,run:1});if(Q.length)setTimeout(next,0);else done();}"];
     [js appendString:body];
-    [js appendString:@"run();}catch(e){window[RKEY]=JSON.stringify({act:0,claim:0,err:String(e&&e.message)});}})()"];
+    [js appendString:@"run();}catch(e){SAVE({act:0,claim:0,memo:'脚本异常:'+String(e&&e.message),fin:1});}})()"];
     return js;
 }
 
@@ -588,16 +601,24 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
                     @"扩展检测·%@ · %@%@", AFExtTitle(mid), ok ? @"回包成功✓" : @"回包失败✗",
                     memo.length ? [NSString stringWithFormat:@"（%@）", memo] : @""]];
 
-                // v4.6.0：query 判定成功后，额外注入 v3.3.28 完整动作链（做任务→领奖→签到→收能量）。
-                // 动作链自带串行队列，结果写 window.__afextActions_<mid>，延迟读取记录实际发包/领奖数。
+                // v4.7.2：query 判定成功后，额外注入 v3.3.28 完整动作链（做任务→领奖→签到→收能量）。
+                // 动作链进度实时写 localStorage + window；读取提前到 12 秒，降低被领奖励流程跳转销毁的概率。
                 if (ok) {
                     NSString *uid = [AntForestManager sharedInstance].myUserId ?: @"";
                     NSString *actionJs = AFExtActionScript(mid, uid, AFExtAppName(mid));
                     if (actionJs.length) {
+                        // 注入前先清掉上一轮残留（localStorage + window），避免旧进度污染本轮统计
+                        @try {
+                            NSString *clrOld = [NSString stringWithFormat:
+                                @"(function(){try{localStorage.removeItem('__afextActions_%@');delete window.__afextActions_%@;}catch(e){}})()", mid, mid];
+                            ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, clrOld, nil);
+                        } @catch (NSException *e) {}
                         @try {
                             ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, actionJs, nil);
                         } @catch (NSException *e) {}
-                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                        // v4.7.2：30s→12s 读取，动作链 GAP 已降到 350ms，12 秒足够跑完一轮；
+                        // 且进度存 localStorage，即便领奖励流程跳转页面，原生读时仍可取回已发包数。
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(12.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                             [weakSelf readActionResultForModule:mid target:target];
                         });
                     }
@@ -618,36 +639,50 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
         @"扩展·%@ · 已注入JS发包（%@，今日第%ld次）", AFExtTitle(mid), op, (long)cnt]];
 }
 
-// v4.6.0：延迟读取动作链执行结果（window.__afextActions_<mid>），记录本次实际发包/领奖动作数。
+// v4.7.2：延迟读取动作链执行结果。优先读 localStorage（页面跳转后仍在），window 作兜底。
+// 记录实际发包数/领奖数/最后发包 op/早退原因，即使动作链被页面跳转打断也能如实反映进度。
 - (void)readActionResultForModule:(NSString *)mid target:(id)target {
     SEL evalSel = @selector(evaluateJavaScript:completionHandler:);
     if (!target || ![target respondsToSelector:evalSel]) return;
     NSString *rk = [NSString stringWithFormat:@"__afextActions_%@", mid];
-    NSString *readJs = [NSString stringWithFormat:@"(function(){try{return window.%@||'NONE';}catch(e){return 'ERR';}})()", rk];
+    // 优先 localStorage，其次 window；同源 localStorage 跨 H5 导航保留。
+    NSString *readJs = [NSString stringWithFormat:
+        @"(function(){try{var s=localStorage.getItem('%@');if(s)return s;return window.%@||'NONE';}catch(e){try{return window.%@||'NONE';}catch(_){return 'ERR';}}})()",
+        rk, rk, rk];
     @try {
         ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, readJs, ^(id result, NSError *error) {
             NSString *raw = (error || !result) ? @"NONE" : [NSString stringWithFormat:@"%@", result];
             NSInteger act = 0, claim = 0;
-            NSString *errMemo = @"";
+            NSString *memo = @"", *lastOp = @"";
+            BOOL fin = NO;
             if ([raw hasPrefix:@"{"]) {
                 NSData *jd = [raw dataUsingEncoding:NSUTF8StringEncoding];
                 NSDictionary *jo = [NSJSONSerialization JSONObjectWithData:jd options:0 error:nil];
                 if ([jo isKindOfClass:NSDictionary.class]) {
                     act = [jo[@"act"] integerValue];
                     claim = [jo[@"claim"] integerValue];
-                    errMemo = jo[@"err"] ?: @"";
+                    memo = jo[@"memo"] ?: @"";
+                    lastOp = jo[@"op"] ?: @"";
+                    fin = [jo[@"fin"] boolValue];
                 }
             }
+            NSMutableString *detail = [NSMutableString string];
+            [detail appendFormat:@"发包%ld / 领取动作%ld", (long)act, (long)claim];
+            if (lastOp.length) [detail appendFormat:@" / 末包%@", lastOp];
+            if (memo.length) [detail appendFormat:@" / %@", memo];
             if (act > 0 || claim > 0) {
                 [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
-                    @"扩展动作·%@ · 执行完成（发包%ld / 领取动作%ld）", AFExtTitle(mid), (long)act, (long)claim]];
+                    @"扩展动作·%@ · %@（%@）", AFExtTitle(mid),
+                    fin ? @"执行完成" : @"已发包（页面跳转可能中断后续链）", detail]];
             } else {
                 [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
-                    @"扩展动作·%@ · 未产生领取动作（发包%ld）%@", AFExtTitle(mid), (long)act,
-                    errMemo.length ? [NSString stringWithFormat:@"（JS异常:%@）", errMemo] : @""]];
+                    @"扩展动作·%@ · 未产生领取动作（%@）%@", AFExtTitle(mid), detail,
+                    [raw isEqualToString:@"NONE"] ? @"｜进度未落盘，疑页面已销毁" : @""]];
             }
+            // 清理 window/localStorage，便于下一轮重新统计
             @try {
-                NSString *clr = [NSString stringWithFormat:@"(function(){try{delete window.%@;}catch(e){}})()", rk];
+                NSString *clr = [NSString stringWithFormat:
+                    @"(function(){try{delete window.%@;localStorage.removeItem('%@');}catch(e){}})()", rk, rk];
                 ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, clr, nil);
             } @catch (NSException *e) {}
         });
@@ -774,6 +809,7 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
     [s appendFormat:@"---- 汇总：有效 %ld / 无效 %ld / 待判定 %ld ----\n", (long)valid, (long)invalid, (long)pending];
     [s appendString:@"判定依据：v4.5.0 起 JS 注入 AlipayJSBridge.call，回包走前端callback；业务型回包（含数据字段、无显式失败标志）记为成功✓，仅明确失败标志才记失败✗。\n"];
     [s appendString:@"v4.6.0：检测成功后自动注入 v3.3.28 完整动作链（做任务→领奖→签到→收能量），以「扩展动作·X·发包N/领奖M」单独记日志；\"有效\"仅代表端点通，请以动作日志为准。\n"];
+    [s appendString:@"v4.7.2：动作链进度改存 localStorage 且每包即时落盘，读取提前到12秒；修复领奖励跳页导致的「发包0」假象，动作日志附末包op/早退原因。\n"];
     [s appendString:@"v4.7.0：捐蛋/行走捐为真实公益捐赠，默认关闭；需到面板手动开启，每天最多1次、保守额度，每次捐赠单独记日志。\n"];
     [s appendString:@"处理方式：✅ 有效→保留；❌ 无效→到「扩展模块」面板关闭该项开关即可停发；⏳ 多跑几轮再定。\n"];
     [s appendString:@"==========================================\n"];
