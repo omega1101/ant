@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  VERSION: v3.2.54
+  VERSION: v4.0.0
 
 jobs:
   build:
@@ -22,7 +22,7 @@ jobs:
         run: |
           python3 - "${{ env.VERSION }}" <<'PYEOF'
           import sys, base64, gzip, json
-          PAYLOAD = open('af_payload_v3540.b64', encoding='utf-8').read().strip()
+          PAYLOAD = open('af_payload_v4000.b64', encoding='utf-8').read().strip()
           RULES = json.loads(gzip.decompress(base64.b64decode(PAYLOAD)).decode("utf-8"))
           fail = []
           for f, name, old, new in RULES:
@@ -68,7 +68,7 @@ jobs:
             rm -rf build && mkdir -p build
             SDK=$(xcrun --sdk iphoneos --show-sdk-path)
             CLANG=$(xcrun --sdk iphoneos --find clang)
-            SRCS="PortEntry.m antforest/AntForestManager.m antforest/StepSimulator.m antforest/DebugTool/Tool.m antforest/DebugTool/UIView+Toast.m"
+            SRCS="PortEntry.m antforest/AntForestManager.m antforest/AntForestExtModules.m antforest/StepSimulator.m antforest/DebugTool/Tool.m antforest/DebugTool/UIView+Toast.m"
             INC="-Iantforest -Iantforest/Headers/PSDJsBridge -Iantforest/Headers/PSDJsBridge/Protocol -Iantforest/DebugTool"
             FW="-framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -framework WebKit"
             $CLANG -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -dynamiclib $SRCS $INC $FW -o build/AntForestPort-${VERSION}.dylib
