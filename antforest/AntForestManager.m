@@ -1024,9 +1024,10 @@ static NSInteger reviveDailyCount(void) {
     return sharedLock;
 }
 
-// v4.7.7 日志分类聚合：任务流程的"过程态"静默，"结果态"归类计数后带进度提示。
-// 目的：精简杂乱的逐条刷屏，同时每条领奖都提示、能看清完成了什么任务、每类完成多少。
-// v4.7.8：分类补上"神奇海洋"，覆盖全部主流程玩法。
+// v4.7.7 日志分类聚合 → v4.7.9 进度式日志：每类任务当天维护"已完成 X / 总数 N"。
+// 结果态归类计数并显示 ✅[类别 X/N]；过程态合并为一条 ▸ 后静默；每轮结束输出各类进度条汇总。
+static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过好友数（刷屏合并）
+
 - (NSString *)afClaimCategoryForStage:(NSString *)stage {
     if ([stage hasPrefix:@"森林寻宝"]) return @"寻宝";
     if ([stage hasPrefix:@"AI摸鱼"]) return @"摸鱼";
@@ -1034,15 +1035,73 @@ static NSInteger reviveDailyCount(void) {
     if ([stage hasPrefix:@"芭芭农场"]) return @"农场";
     if ([stage hasPrefix:@"蚂蚁庄园"]) return @"庄园";
     if ([stage hasPrefix:@"神奇海洋"]) return @"海洋";
+    if ([stage hasPrefix:@"阶梯大奖"]) return @"领奖";
     return nil;
 }
 
-// v4.7.8：提取“中文引号”内的任务名，用于过程态/结果态配对合并。
+// 提取“中文引号”内的任务名，用于过程态/结果态配对合并。
 - (NSString *)afTaskNameFromStage:(NSString *)stage {
     NSArray *p = [stage componentsSeparatedByString:@"“"];
     if (p.count < 2) return nil;
     NSArray *q = [p[1] componentsSeparatedByString:@"”"];
     return q.count ? q[0] : nil;
+}
+
+// v4.7.9：从"规划 N 项 / 探测到 N 个任务"日志提取总数与类别，记录该类当天目标总数。
+- (void)afRecordPlanTotalFromStage:(NSString *)stage {
+    NSRange r = [stage rangeOfString:@"项待完成"];
+    if (r.location == NSNotFound) r = [stage rangeOfString:@"个任务，正在解析"];
+    if (r.location == NSNotFound) return;
+    // 取冒号前的类别前缀
+    NSRange colon = [stage rangeOfString:@"："];
+    if (colon.location == NSNotFound) return;
+    NSString *prefix = [stage substringToIndex:colon.location];
+    NSString *cat = [self afClaimCategoryForStage:prefix];
+    if (!cat) cat = prefix;  // 如"森林寻宝"/"神奇海洋"/"芭芭农场"直接用前缀
+    if ([cat isEqualToString:@"森林寻宝"]) cat = @"寻宝";
+    if ([cat isEqualToString:@"神奇海洋"]) cat = @"海洋";
+    if ([cat isEqualToString:@"芭芭农场"]) cat = @"农场";
+    // 从"规划 N"或"探测到 N"里取数字
+    NSString *numStr = nil;
+    NSArray *parts = [stage componentsSeparatedByString:@" "];
+    for (NSString *p in parts) {
+        NSInteger v = [p integerValue];
+        if (v > 0 && [p isEqualToString:[NSString stringWithFormat:@"%ld", (long)v]]) { numStr = p; break; }
+    }
+    if (!numStr.length) return;
+    NSInteger total = [numStr integerValue];
+    if (total <= 0) return;
+    NSString *dayKey = getCurrentDateString();
+    NSString *k = [NSString stringWithFormat:@"afp_total_%@_%@", cat, dayKey];
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSInteger old = [[d objectForKey:k] integerValue];
+    if (total > old) [d setInteger:total forKey:k];  // 取当天最大值作为目标总数
+}
+
+// v4.7.9：生成各类进度汇总表（收尾时输出一次）。
+- (NSString *)afProgressSummary {
+    NSString *dayKey = getCurrentDateString();
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSArray *cats = @[@"领奖", @"寻宝", @"摸鱼", @"农场", @"庄园", @"海洋"];
+    NSMutableArray *lines = [NSMutableArray arrayWithObject:@"📊 本轮任务进度"];
+    BOOL any = NO;
+    for (NSString *cat in cats) {
+        NSInteger done = [[d objectForKey:[NSString stringWithFormat:@"afp_claimcat_%@_%@", cat, dayKey]] integerValue];
+        NSInteger total = [[d objectForKey:[NSString stringWithFormat:@"afp_total_%@_%@", cat, dayKey]] integerValue];
+        if (done <= 0 && total <= 0) continue;   // 当天未涉及的类别不显示
+        any = YES;
+        NSInteger pct = total > 0 ? MIN(100, done * 100 / total) : 0;
+        NSInteger filled = total > 0 ? MIN(10, done * 10 / total) : 0;
+        NSMutableString *bar = [NSMutableString string];
+        for (NSInteger i = 0; i < 10; i++) [bar appendString:(i < filled ? @"█" : @"░")];
+        NSString *tag = (total > 0 && done >= total) ? @"✅" : (total > 0 ? @"▸" : @"·");
+        [lines addObject:[NSString stringWithFormat:@"%@ %@ %ld/%ld [%@] %ld%%", tag, cat, (long)done, (long)total, bar, (long)pct]];
+    }
+    if (!any && afShieldSkipRoundCount <= 0) return nil;
+    if (afShieldSkipRoundCount > 0) {
+        [lines addObject:[NSString stringWithFormat:@"🛡️ 本轮保护罩跳过 %ld 位好友（不可收）", (long)afShieldSkipRoundCount]];
+    }
+    return [lines componentsJoinedByString:@"\n"];
 }
 
 - (void)recordStage:(NSString *)stage {
@@ -1051,30 +1110,60 @@ static NSInteger reviveDailyCount(void) {
         NSLog(@"[AntForestPort][Diag] %@", stage);
         return;
     }
+    // v4.7.9：保护罩跳过逐条静默，按轮累计，收尾表统一显示（避免十几条刷屏）。
+    if ([stage rangeOfString:@"开启了能量保护罩，已跳过"].location != NSNotFound) {
+        afShieldSkipRoundCount++;
+        return;
+    }
     NSString *out = stage;
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     NSString *dayKey = getCurrentDateString();
 
-    // v4.7.8 日志合并：同一任务当天只记一条_start（▸），结果记一条✅（带该类第N项），中间态静默。
-    // 进程内去重表，跨天自动清空；不持久化（避免历史任务残留占用）。
+    // 进程内去重表：同一任务当天只记一条 ▸ 起点，跨天自动清空。
     static NSMutableSet *seenStarts = nil;
     static NSString *seenDay = nil;
     static dispatch_once_t seenOnce;
     dispatch_once(&seenOnce, ^{ seenStarts = [NSMutableSet set]; });
     if (![seenDay isEqualToString:dayKey]) { [seenStarts removeAllObjects]; seenDay = dayKey; }
 
-    // ① 主流程"结果态"：已领取"X"奖励 → 合并为一条 ✅[类别·第N项]（不再逐条刷过程）
-    if ([stage rangeOfString:@"：已领取“"].location != NSNotFound && [stage hasSuffix:@"奖励"]) {
-        NSString *cat = [self afClaimCategoryForStage:stage] ?: @"其他";
-        NSString *title = [self afTaskNameFromStage:stage] ?: @"";
-        NSString *k = [NSString stringWithFormat:@"afp_claimcat_%@_%@", cat, dayKey];
-        NSInteger n = [[d objectForKey:k] integerValue] + 1;
-        [d setInteger:n forKey:k];
-        [seenStarts removeObject:[NSString stringWithFormat:@"%@|%@", cat, title]];
-        out = [NSString stringWithFormat:@"✅ [%@·第%ld项] 已领取“%@”", cat, (long)n, title];
+    // ① v4.7.9 规划日志：记录该类当天目标总数 N，并保持可见作为进度起点。
+    if ([stage rangeOfString:@"项待完成"].location != NSNotFound ||
+        [stage rangeOfString:@"个任务，正在解析"].location != NSNotFound) {
+        [self afRecordPlanTotalFromStage:stage];
+        // 「探测到 N 个任务，正在解析列表...」属于内部解析噪声，静默；「规划 N 项」保留可见。
+        if ([stage rangeOfString:@"正在解析列表"].location != NSNotFound) return;
     }
-    // ② 主流程"过程态"：正在完成/正在执行/正在领取/正在兑换/浏览…/本批次完毕…
-    //    v4.7.8：不再全部静默——每个任务当天合并记一条 ▸[类别] 起点，其余过程态静默。
+
+    // ② 主流程"结果态"：统一识别所有领奖回包文案，归类计数并显示 ✅[类别 X/N]。
+    //    覆盖：已领取"X"奖励 / 服务端已确认领取成功 / 服务端已确认领取成功（获得 N 次抽奖机会）/ 阶梯大奖已领取今日累计阶梯奖励
+    BOOL isResult = NO;
+    NSString *resultCat = nil;
+    NSString *title = nil;
+    if ([stage rangeOfString:@"：已领取“"].location != NSNotFound && [stage hasSuffix:@"奖励"]) {
+        isResult = YES; resultCat = [self afClaimCategoryForStage:stage]; title = [self afTaskNameFromStage:stage];
+    } else if ([stage rangeOfString:@"：服务端已确认领取成功"].location != NSNotFound ||
+               [stage hasPrefix:@"阶梯大奖：已领取"]) {
+        isResult = YES; resultCat = [self afClaimCategoryForStage:stage];
+        title = [self afTaskNameFromStage:stage];
+        if (!title.length) {
+            if ([stage rangeOfString:@"抽奖机会"].location != NSNotFound) title = @"抽奖奖励";
+            else if ([stage hasPrefix:@"阶梯大奖"]) title = @"今日累计阶梯奖励";
+            else title = @"任务奖励";
+        }
+    }
+    if (isResult) {
+        NSString *cat = resultCat ?: @"其他";
+        NSString *k = [NSString stringWithFormat:@"afp_claimcat_%@_%@", cat, dayKey];
+        NSInteger done = [[d objectForKey:k] integerValue] + 1;
+        [d setInteger:done forKey:k];
+        NSInteger total = [[d objectForKey:[NSString stringWithFormat:@"afp_total_%@_%@", cat, dayKey]] integerValue];
+        [seenStarts removeObject:[NSString stringWithFormat:@"%@|%@", cat, title ?: @""]];
+        out = total > 0
+            ? [NSString stringWithFormat:@"✅ [%@ %ld/%ld] 已领取“%@”", cat, (long)done, (long)total, title ?: @""]
+            : [NSString stringWithFormat:@"✅ [%@·第%ld项] 已领取“%@”", cat, (long)done, title ?: @""];
+    }
+    // ③ 主流程"过程态"：正在完成/正在执行/正在领取/正在兑换/浏览…/本批次完毕…
+    //    每个任务当天合并记一条 ▸[类别] 起点，其余过程态静默。
     else {
         static NSArray *progressMarks = nil;
         static dispatch_once_t progOnce;
@@ -1087,29 +1176,34 @@ static NSInteger reviveDailyCount(void) {
         for (NSString *mk in progressMarks) {
             if ([stage rangeOfString:mk].location != NSNotFound) { progress = YES; break; }
         }
-        // 「浏览…完成，正在提交领奖」这条也归为过程态
         if ([stage rangeOfString:@"完成，正在提交领奖"].location != NSNotFound) progress = YES;
         if (progress) {
             NSString *cat = [self afClaimCategoryForStage:stage];
-            NSString *title = [self afTaskNameFromStage:stage];
-            if (!cat || !title.length) return;   // 无类别/无任务名的过程态：静默
-            NSString *pair = [NSString stringWithFormat:@"%@|%@", cat, title];
+            NSString *taskTitle = [self afTaskNameFromStage:stage];
+            if (!cat || !taskTitle.length) return;   // 无类别/无任务名的过程态：静默
+            NSString *pair = [NSString stringWithFormat:@"%@|%@", cat, taskTitle];
             if ([seenStarts containsObject:pair]) return;  // 同任务过程态已记过：静默
             [seenStarts addObject:pair];
-            out = [NSString stringWithFormat:@"▸ [%@] 执行“%@”", cat, title];
+            out = [NSString stringWithFormat:@"▸ [%@] 执行“%@”", cat, taskTitle];
         }
     }
 
-    // ③ 扩展领奖日志统一归类：「✅ 公益捐赠成功·X」「✅ 果园领奖成功·X」「✅ 扩展领奖·X」
+    // ④ 扩展领奖日志统一归类：「✅ 公益捐赠成功·X」「✅ 果园领奖成功·X」「✅ 扩展领奖·X」
     if ([stage hasPrefix:@"✅ 公益捐赠成功·"] || [stage hasPrefix:@"✅ 果园领奖成功·"] || [stage hasPrefix:@"✅ 扩展领奖·"]) {
         NSString *body = stage;
         NSArray *marks = @[@"✅ 公益捐赠成功·", @"✅ 果园领奖成功·", @"✅ 扩展领奖·"];
         for (NSString *mk in marks) if ([body hasPrefix:mk]) { body = [body substringFromIndex:mk.length]; break; }
-        NSString *dayKey = [NSString stringWithFormat:@"afp_claimcat_扩展_%@", getCurrentDateString()];
-        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
-        NSInteger n = [[d objectForKey:dayKey] integerValue] + 1;
-        [d setInteger:n forKey:dayKey];
+        NSString *k = [NSString stringWithFormat:@"afp_claimcat_扩展_%@", dayKey];
+        NSInteger n = [[d objectForKey:k] integerValue] + 1;
+        [d setInteger:n forKey:k];
         out = [NSString stringWithFormat:@"✅ [扩展·第%ld项] %@", (long)n, body];
+    }
+
+    // ⑤ v4.7.9 收尾：本轮扫描完成/结束时输出各类进度汇总表，随后重置本轮保护罩计数。
+    if ([stage isEqualToString:@"本轮扫描完成"] || [stage hasPrefix:@"本轮扫描结束"]) {
+        NSString *summary = [self afProgressSummary];
+        if (summary.length) out = [NSString stringWithFormat:@"%@\n%@", stage, summary];
+        afShieldSkipRoundCount = 0;
     }
 
     NSString *cleanStage = out;
