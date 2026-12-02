@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  VERSION: v3.2.51
+  VERSION: v3.2.52
 
 jobs:
   build:
@@ -17,12 +17,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Patch source (scope fix + aggregate launch + daily-done + bridge retry)
+      - name: Patch source (scope fix + aggregate launch + daily-done + bridge retry + water-pause-collect)
         shell: bash
         run: |
           python3 - "${{ env.VERSION }}" <<'PYEOF'
           import sys, base64, gzip, json
-          PAYLOAD = open('af_payload_v3510.b64', encoding='utf-8').read().strip()
+          PAYLOAD = open('af_payload_v3520.b64', encoding='utf-8').read().strip()
           RULES = json.loads(gzip.decompress(base64.b64decode(PAYLOAD)).decode("utf-8"))
           fail = []
           for f, name, old, new in RULES:
