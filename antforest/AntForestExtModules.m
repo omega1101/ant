@@ -51,6 +51,7 @@
 // ---------- 配置 ----------
 static NSString *const kAFExtEnablePrefix   = @"afext_enable_";
 static NSString *const kAFExtDayPrefix      = @"afext_day_";
+static NSString *const kAFExtSuccessPrefix  = @"afext_ok_";   // v4.7.8：累计有效次数持久化，避免重装/跨天后误判
 static NSString *const kAFExtFailPrefix     = @"afext_fail_";
 static NSString *const kAFExtCooldownPrefix = @"afext_cd_";
 static NSInteger const kAFExtMaxPerDay      = 6;    // 每模块每天最多执行次数
@@ -302,9 +303,12 @@ static NSString *AFExtAppName(NSString *mid) {
     for (NSString *mid in AFExtModuleIds()) {
         NSString *dk = [self counterKeyForModule:mid prefix:kAFExtDayPrefix];
         NSString *fk = [self counterKeyForModule:mid prefix:kAFExtFailPrefix];
+        NSString *okk = [self counterKeyForModule:mid prefix:kAFExtSuccessPrefix];
         NSString *ck = [self counterKeyForModule:mid prefix:kAFExtCooldownPrefix];
         self.dayCount[mid] = @([d integerForKey:dk]);
         self.failCount[mid] = @([d integerForKey:fk]);
+        // v4.7.8：累计有效次数也持久化——此前只在内存累加，重装/跨天后归零导致自检误报"有效0"
+        self.successCount[mid] = @([d integerForKey:okk]);
         self.lastRun[mid] = @([d doubleForKey:ck]);
     }
 }
@@ -869,6 +873,7 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
         self.successCount[hit] = @(s);
         self.failCount[hit] = @(0);
         [self saveCounter:hit prefix:kAFExtFailPrefix value:0];
+        [self saveCounter:hit prefix:kAFExtSuccessPrefix value:s];   // v4.7.8：持久化累计有效
         // v4.7.5：成功静默，不再刷"回包成功✓"
     } else {
         NSInteger f = [self.failCount[hit] integerValue] + 1;
@@ -894,16 +899,14 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
     for (NSString *mid in AFExtModuleIds()) {
         if (![self enabledForModule:mid]) continue;
         total++;
-        NSInteger ok = [self.successCount[mid] integerValue];
-        NSInteger sent = [self.dayCount[mid] integerValue];
         BOOL broken = [self isCircuitBrokenForModule:mid];
-        if (broken) {
+        NSInteger fails = [self.failCount[mid] integerValue];
+        // v4.7.8：只认真实失败回包（failCount 达阈值=熔断）。旧版用 ok==0 && 发包>=阈值 推断，
+        // 但 successCount 曾不持久化、跨天/重装归零，导致"连续0次失败"却报异常的自相矛盾误报。
+        if (broken || fails > 0) {
             problem++;
-            [abnormal appendFormat:@"\n  ⚠️ %@(%@)：已熔断，建议到面板关闭", AFExtTitle(mid), mid];
-        } else if (ok == 0 && sent >= kAFExtFailThreshold) {
-            problem++;
-            [abnormal appendFormat:@"\n  ⚠️ %@(%@)：连续%ld次无有效回包", AFExtTitle(mid), mid,
-                (long)[self.failCount[mid] integerValue]];
+            [abnormal appendFormat:@"\n  ⚠️ %@(%@)：连续%ld次回包失败%@", AFExtTitle(mid), mid,
+                (long)fails, broken ? @"，今日已熔断，建议到面板关闭" : @""];
         }
     }
     if (problem == 0) {

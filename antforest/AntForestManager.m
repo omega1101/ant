@@ -1026,13 +1026,23 @@ static NSInteger reviveDailyCount(void) {
 
 // v4.7.7 日志分类聚合：任务流程的"过程态"静默，"结果态"归类计数后带进度提示。
 // 目的：精简杂乱的逐条刷屏，同时每条领奖都提示、能看清完成了什么任务、每类完成多少。
+// v4.7.8：分类补上"神奇海洋"，覆盖全部主流程玩法。
 - (NSString *)afClaimCategoryForStage:(NSString *)stage {
     if ([stage hasPrefix:@"森林寻宝"]) return @"寻宝";
     if ([stage hasPrefix:@"AI摸鱼"]) return @"摸鱼";
     if ([stage hasPrefix:@"领奖励"] || [stage hasPrefix:@"领奖活力"]) return @"领奖";
     if ([stage hasPrefix:@"芭芭农场"]) return @"农场";
     if ([stage hasPrefix:@"蚂蚁庄园"]) return @"庄园";
+    if ([stage hasPrefix:@"神奇海洋"]) return @"海洋";
     return nil;
+}
+
+// v4.7.8：提取“中文引号”内的任务名，用于过程态/结果态配对合并。
+- (NSString *)afTaskNameFromStage:(NSString *)stage {
+    NSArray *p = [stage componentsSeparatedByString:@"“"];
+    if (p.count < 2) return nil;
+    NSArray *q = [p[1] componentsSeparatedByString:@"”"];
+    return q.count ? q[0] : nil;
 }
 
 - (void)recordStage:(NSString *)stage {
@@ -1042,37 +1052,52 @@ static NSInteger reviveDailyCount(void) {
         return;
     }
     NSString *out = stage;
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSString *dayKey = getCurrentDateString();
 
-    // ① 过程态静默：正在完成/正在执行/浏览…完成/正在领取/正在兑换/签到尚未… 不写入日志
-    static NSArray *progressMarks = nil;
-    static dispatch_once_t progOnce;
-    dispatch_once(&progOnce, ^{
-        progressMarks = @[@"：正在完成", @"：正在执行“", @"：正在领取“", @"：正在兑换“",
-                          @"：浏览“", @"：本批次任务已执行完毕", @"：等待寻宝界面",
-                          @"签到尚未完成", @"签到尚未就绪"];
-    });
-    BOOL progress = NO;
-    for (NSString *mk in progressMarks) {
-        if ([stage rangeOfString:mk].location != NSNotFound) { progress = YES; break; }
-    }
-    // 「浏览…完成，正在提交领奖」这条单独识别（含"完成，正在提交领奖"）
-    if ([stage rangeOfString:@"完成，正在提交领奖"].location != NSNotFound) progress = YES;
-    if (progress) return;
+    // v4.7.8 日志合并：同一任务当天只记一条_start（▸），结果记一条✅（带该类第N项），中间态静默。
+    // 进程内去重表，跨天自动清空；不持久化（避免历史任务残留占用）。
+    static NSMutableSet *seenStarts = nil;
+    static NSString *seenDay = nil;
+    static dispatch_once_t seenOnce;
+    dispatch_once(&seenOnce, ^{ seenStarts = [NSMutableSet set]; });
+    if (![seenDay isEqualToString:dayKey]) { [seenStarts removeAllObjects]; seenDay = dayKey; }
 
-    // ② 主流程结果态：已领取"X"奖励 → 分类聚合 + 进度
+    // ① 主流程"结果态"：已领取"X"奖励 → 合并为一条 ✅[类别·第N项]（不再逐条刷过程）
     if ([stage rangeOfString:@"：已领取“"].location != NSNotFound && [stage hasSuffix:@"奖励"]) {
         NSString *cat = [self afClaimCategoryForStage:stage] ?: @"其他";
-        NSString *title = @"";
-        NSArray *parts = [stage componentsSeparatedByString:@"“"];
-        if (parts.count > 1) {
-            NSArray *q = [parts[1] componentsSeparatedByString:@"”"];
-            if (q.count > 0) title = q[0];
-        }
-        NSString *dayKey = [NSString stringWithFormat:@"afp_claimcat_%@_%@", cat, getCurrentDateString()];
-        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
-        NSInteger n = [[d objectForKey:dayKey] integerValue] + 1;
-        [d setInteger:n forKey:dayKey];
+        NSString *title = [self afTaskNameFromStage:stage] ?: @"";
+        NSString *k = [NSString stringWithFormat:@"afp_claimcat_%@_%@", cat, dayKey];
+        NSInteger n = [[d objectForKey:k] integerValue] + 1;
+        [d setInteger:n forKey:k];
+        [seenStarts removeObject:[NSString stringWithFormat:@"%@|%@", cat, title]];
         out = [NSString stringWithFormat:@"✅ [%@·第%ld项] 已领取“%@”", cat, (long)n, title];
+    }
+    // ② 主流程"过程态"：正在完成/正在执行/正在领取/正在兑换/浏览…/本批次完毕…
+    //    v4.7.8：不再全部静默——每个任务当天合并记一条 ▸[类别] 起点，其余过程态静默。
+    else {
+        static NSArray *progressMarks = nil;
+        static dispatch_once_t progOnce;
+        dispatch_once(&progOnce, ^{
+            progressMarks = @[@"：正在完成", @"：正在执行“", @"：正在领取“", @"：正在兑换“",
+                              @"：浏览“", @"：本批次任务已执行完毕", @"：等待寻宝界面",
+                              @"签到尚未完成", @"签到尚未就绪"];
+        });
+        BOOL progress = NO;
+        for (NSString *mk in progressMarks) {
+            if ([stage rangeOfString:mk].location != NSNotFound) { progress = YES; break; }
+        }
+        // 「浏览…完成，正在提交领奖」这条也归为过程态
+        if ([stage rangeOfString:@"完成，正在提交领奖"].location != NSNotFound) progress = YES;
+        if (progress) {
+            NSString *cat = [self afClaimCategoryForStage:stage];
+            NSString *title = [self afTaskNameFromStage:stage];
+            if (!cat || !title.length) return;   // 无类别/无任务名的过程态：静默
+            NSString *pair = [NSString stringWithFormat:@"%@|%@", cat, title];
+            if ([seenStarts containsObject:pair]) return;  // 同任务过程态已记过：静默
+            [seenStarts addObject:pair];
+            out = [NSString stringWithFormat:@"▸ [%@] 执行“%@”", cat, title];
+        }
     }
 
     // ③ 扩展领奖日志统一归类：「✅ 公益捐赠成功·X」「✅ 果园领奖成功·X」「✅ 扩展领奖·X」
