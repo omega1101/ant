@@ -410,12 +410,6 @@ static NSString *AFExtAppName(NSString *mid) {
         @"扩展·%@ · 已%@", AFExtTitle(moduleId), enabled ? @"开启" : @"关闭"]];
 }
 
-- (BOOL)isCircuitBrokenForModule:(NSString *)moduleId {
-    if (!moduleId.length) return NO;
-    NSInteger f = [self.failCount[moduleId] integerValue];
-    return f >= kAFExtFailThreshold;
-}
-
 - (NSInteger)dayCountForModule:(NSString *)moduleId { return [self.dayCount[moduleId] integerValue]; }
 - (NSInteger)successCountForModule:(NSString *)moduleId { return [self.successCount[moduleId] integerValue]; }
 
