@@ -28,6 +28,11 @@
 + (NSString *)getNumberRandom:(int)count;
 @end
 
+// 以协议方式类型化 bridge 调用，避免 objc_msgSend 的 C99 隐式声明问题
+@protocol AFExtJsBridge <NSObject>
+- (void)_doFlushMessageQueue:(id)msg url:(id)url;
+@end
+
 // ---------- 配置 ----------
 static NSString *const kAFExtEnablePrefix   = @"afext_enable_";
 static NSString *const kAFExtDayPrefix      = @"afext_day_";
@@ -252,7 +257,7 @@ static NSString *AFExtAppName(NSString *mid) {
 
     void (^send)(void) = ^{
         @try {
-            ((void (*)(id, SEL, id, id))objc_msgSend)(bridge, @selector(_doFlushMessageQueue:url:), msg, url);
+            [(id<AFExtJsBridge>)bridge _doFlushMessageQueue:msg url:url];
         } @catch (NSException *e) {}
     };
     if ([NSThread isMainThread]) {
