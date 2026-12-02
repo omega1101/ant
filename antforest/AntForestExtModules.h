@@ -2,6 +2,9 @@
 //  AntForestExtModules.h
 //  antforest
 //
+//  SPDX-License-Identifier: GPL-3.0-or-later
+//  Copyright (C) 2026 antforest contributors. See <https://www.gnu.org/licenses/>.
+//
 //  v4.0.0 模块化扩展中心
 //  参考 v3.3.28-ci 的 AntForestExtModules 架构思想，独立重写实现。
 //  设计目标：按 URL 识别模块 → 开关控制 → 冷却调度 → 有效性自检 → 统一状态汇总。

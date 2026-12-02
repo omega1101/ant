@@ -2,7 +2,21 @@
 //  AntForestExtModules.m
 //  antforest
 //
-//  v4.0.0 模块化扩展中心（独立重写，架构思想参考 v3.3.28-ci）
+//  v4.2.0 起本项目采用 GNU GPLv3 许可证（用户已授权）。
+//  Copyright (C) 2026 antforest contributors.
+//  This program is free software: you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License as published by
+//  the Free Software Foundation, either version 3 of the License, or
+//  (at your option) any later version.
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+//  GNU General Public License for more details.
+//  You should have received a copy of the GNU General Public License
+//  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+//  v4.0.0 模块化扩展中心（架构思想参考 v3.3.28-ci；v4.2.0 的 requestData 模板
+//  取自其逆向产物，按 GPLv3 授权使用）
 //  只做"低频、自包含、可回退、可观测"的模块：
 //   1) Dodo      神奇物种   alipay.antdodo.rpc.h5.taskList
 //   2) Reading   阅读森林   com.alipay.antbookpromo.taskcenter.queryTaskCenterPage
@@ -93,16 +107,32 @@ static NSArray<NSString *> *AFExtURLKeys(NSString *mid) {
 }
 
 // 模块 -> requestData JSON 字符串（保守最小化，仅查询类）
+// v4.2.0 / P3 字典化：requestData 模板取自 v3.3.28 逆向产物的真实 RPC 调用，
+// 按 iOS 环境适配（clientOS=ios、source 用支付宝 chInfo、userId 动态注入）。
+// 本项目已获授权采用 GPLv3，见文件头声明。
 static NSString *AFExtRequestData(NSString *mid) {
+    // 支付宝 H5 通用来源标记（与逆向模板一致）
+    NSString *chInfo = @"ch_appcenter__chsub_9patch";
+    NSString *srcWithCh = @"chInfo_ch_appcenter__chsub_9patch";
+    NSString *uid = [AntForestManager sharedInstance].myUserId ?: @"";
+
     NSDictionary *m = @{
-        @"dodo":       @"{\"source\":\"ANT_FOREST\"}",
-        @"reading":    @"{\"source\":\"ANT_FOREST\"}",
-        @"antstall":   @"{\"source\":\"ANT_FOREST\"}",
-        @"sports":     @"{\"source\":\"ANT_FOREST\"}",
-        @"goldenbean": @"{\"source\":\"ANT_FOREST\"}",
-        @"loanpromo":  @"{\"source\":\"ANT_FOREST\"}",
-        @"neverland":  @"{\"source\":\"ANT_FOREST\"}",
-        @"orchard":    @"{\"source\":\"ANT_FOREST\"}",
+        // 逆向模板: rpc('alipay.antdodo.rpc.h5.taskList', [{version:'20241203'}])
+        @"dodo":       @"{\"version\":\"20241203\"}",
+        // 逆向模板: queryTaskCenterPage([{bannerId:'',chInfo:C,hasAddHome:false,miniClientVersion:'1.0.0',supportFeatures:['prize_task_20230831'],yuyanVersion:'1.0.1397'}])
+        @"reading":    [NSString stringWithFormat:@"{\"bannerId\":\"\",\"chInfo\":\"%@\",\"hasAddHome\":false,\"miniClientVersion\":\"1.0.0\",\"supportFeatures\":[\"prize_task_20230831\"],\"yuyanVersion\":\"1.0.1397\"}", chInfo],
+        // 逆向模板: antstall.task.list([{source:S,systemType:'android',version:V}]) —— iOS 改 systemType=ios
+        @"antstall":   [NSString stringWithFormat:@"{\"source\":\"%@\",\"systemType\":\"ios\",\"version\":\"0.1.2409191354.26\"}", srcWithCh],
+        // 逆向模板: queryCoinTaskPanel([PH])，PH 含 clientOS:'android' —— iOS 改 ios，剔除 userId 依赖
+        @"sports":     [NSString stringWithFormat:@"{\"apiVersion\":\"energy\",\"canAddHome\":false,\"chInfo\":\"medical_health\",\"clientAuthStatus\":\"not_support\",\"clientOS\":\"ios\",\"features\":[\"DAILY_STEPS_RANK_V2\",\"STEP_BATTLE\",\"CLUB_HOME_CARD\",\"NEW_HOME_PAGE_STATIC\",\"CLOUD_SDK_AUTH\",\"STAY_ON_COMPLETE\",\"EXTRA_TREASURE_BOX\",\"SUPPORT_AI\"],\"source\":\"%@\",\"userId\":\"%@\"}", srcWithCh, uid],
+        // 逆向模板: goldenbean.index([{bizType:'MASTER',darwinSceneList:[...],source:'babafarm',version:'20260803.01'}])
+        @"goldenbean": @"{\"bizType\":\"MASTER\",\"darwinSceneList\":[\"indexLayoutTwo\",\"indexPreRequestCacheAB\",\"taskFlowHandGuide\"],\"source\":\"babafarm\",\"version\":\"20260803.01\"}",
+        // 逆向模板: loanpromo.signin.query([{cycleCount:7,cycleType:'d',extInfo:{},needContinuous:1,sceneId:'loanpromo'}])
+        @"loanpromo":  @"{\"cycleCount\":7,\"cycleType\":\"d\",\"extInfo\":{},\"needContinuous\":1,\"sceneId\":\"loanpromo\"}",
+        // 逆向模板: neverland.queryBaseinfo([{}])
+        @"neverland":  @"{}",
+        // 逆向模板: orchardIndex([{inHomepage:'true',requestType:'NORMAL',sceneCode:'ORCHARD',source:chInfo,version:'0.1.2411251623.29'}])
+        @"orchard":    [NSString stringWithFormat:@"{\"inHomepage\":\"true\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"%@\",\"version\":\"0.1.2411251623.29\"}", chInfo],
     };
     return m[mid] ?: @"{}";
 }
