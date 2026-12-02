@@ -62,7 +62,9 @@ static NSArray<NSString *> *AFExtModuleIds(void) {
     return @[@"dodo", @"reading", @"antstall", @"sports",
              @"goldenbean", @"loanpromo", @"neverland", @"orchard",
              // v4.5.0 新增：果园完整链路（签到/领肥料包/抽奖）+ 会员森林合种树
-             @"orchardsign", @"orchardfert", @"orcharddraw", @"memberforest"];
+             @"orchardsign", @"orchardfert", @"orcharddraw", @"memberforest",
+             // v4.7.0 新增：真实公益捐赠（默认关闭，需手动开启）
+             @"eggsdonate", @"walkdonate"];
 }
 
 static NSString *AFExtTitle(NSString *mid) {
@@ -80,6 +82,9 @@ static NSString *AFExtTitle(NSString *mid) {
         @"orchardfert":  @"果园领肥料包",
         @"orcharddraw":  @"果园抽奖",
         @"memberforest": @"会员森林合种树",
+        // v4.7.0 真实公益捐赠（默认关闭）
+        @"eggsdonate":   @"捐蛋·公益（默认关）",
+        @"walkdonate":   @"行走捐·公益（默认关）",
     };
     return m[mid] ?: mid;
 }
@@ -100,6 +105,9 @@ static NSString *AFExtOperation(NSString *mid) {
         @"orchardfert":  @"com.alipay.antorchard.extraInfoSet",
         @"orcharddraw":  @"com.alipay.antorchard.drawLottery",
         @"memberforest": @"alipay.antmember.forest.h5.queryUserCooperatePlantList",
+        // v4.7.0 真实公益捐赠：检测层用只读 query op（Android 逆向，iOS 待实测）
+        @"eggsdonate":   @"com.alipay.antfarm.listActivityInfo",
+        @"walkdonate":   @"alipay.antsports.walk.charity.queryProjectList",
     };
     return m[mid] ?: @"";
 }
@@ -120,6 +128,9 @@ static NSArray<NSString *> *AFExtURLKeys(NSString *mid) {
         @"orchardfert":  @[@"orchardfert", @"fertilizer", @"orchard"],
         @"orcharddraw":  @[@"orcharddraw", @"drawLottery", @"orchard"],
         @"memberforest": @[@"antmember", @"cooperateplant", @"memberforest", @"合种"],
+        // v4.7.0
+        @"eggsdonate":   @[@"donation", @"antfarm", @"捐蛋", @"爱心蛋"],
+        @"walkdonate":   @[@"walksports", @"charity", @"antsports", @"行走捐"],
     };
     return m[mid] ?: @[];
 }
@@ -160,6 +171,11 @@ static NSString *AFExtRequestData(NSString *mid) {
         @"orcharddraw":  [NSString stringWithFormat:@"{\"lotteryScene\":\"receiveLotteryPlus\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"%@\",\"version\":\"0.1.2411251623.29\"}", chInfo],
         // 会员森林合种树列表: [{}]
         @"memberforest": @"{}",
+        // v4.7.0 真实公益捐赠（Android 逆向参数，iOS 待实测）：
+        // listActivityInfo: [{requestType:'NORMAL',sceneCode:'ANTFARM',source:'H5',version:V}]
+        @"eggsdonate":   @"{\"requestType\":\"NORMAL\",\"sceneCode\":\"ANTFARM\",\"source\":\"H5\",\"version\":\"1.8.2302070202.46\"}",
+        // queryProjectList: [{chInfo,clientOS,features,index,projectListUseVertical}]
+        @"walkdonate":   [NSString stringWithFormat:@"{\"chInfo\":\"%@\",\"clientOS\":\"android\",\"features\":[\"DAILY_STEPS_RANK_V2\",\"STEP_BATTLE\",\"CLUB_HOME_CARD\",\"NEW_HOME_PAGE_STATIC\",\"CLOUD_SDK_AUTH\",\"STAY_ON_COMPLETE\",\"EXTRA_TREASURE_BOX\",\"PROP\",\"PROPV2\"],\"index\":0,\"projectListUseVertical\":true}", srcWithCh],
     };
     return m[mid] ?: @"{}";
 }
@@ -180,6 +196,9 @@ static NSString *AFExtAppName(NSString *mid) {
         @"orchardfert":  @"antfarm",
         @"orcharddraw":  @"antfarm",
         @"memberforest": @"antmember",
+        // v4.7.0 公益捐赠走各自小程序容器（不确定，靠检测日志验证）
+        @"eggsdonate":   @"antfarm",
+        @"walkdonate":   @"antsports",
     };
     return m[mid] ?: @"";
 }
@@ -231,7 +250,11 @@ static NSString *AFExtAppName(NSString *mid) {
     if (!moduleId.length) return NO;
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     NSString *key = [kAFExtEnablePrefix stringByAppendingString:moduleId];
-    if ([d objectForKey:key] == nil) return YES; // 默认开启
+    if ([d objectForKey:key] == nil) {
+        // v4.7.0：真实公益捐赠模块默认关闭，必须用户到面板手动开启才生效
+        if ([moduleId isEqualToString:@"eggsdonate"] || [moduleId isEqualToString:@"walkdonate"]) return NO;
+        return YES; // 其余默认开启
+    }
     return [d boolForKey:key];
 }
 
@@ -345,15 +368,18 @@ static NSString *AFExtActionBody(NSString *mid) {
                @"});";
     }
     if ([mid isEqualToString:@"antstall"]) {
-        return @"var V='0.1.2409191354.26',S='ch_appcenter__chsub_9patch';"
-               @"push('com.alipay.antstall.sign.today',[{source:S,systemType:'ios',version:V}],function(){"
-               @"push('com.alipay.antstall.task.list',[{source:S,systemType:'ios',version:V}],function(r2){"
+        // v4.7.0 修复：v3.3.28 在 iOS 设备上运行时 systemType 写死 'android'（反编译证实 5 处全是 android），
+        // v4.2 误改为 'ios' 致 task.finish 回包结构不同、取不到 prizeId（日志"发8领1"）。改回 android 并加多候选字段兜底。
+        return @"var V='0.1.2409191354.26',S='ch_appcenter__chsub_9patch',ST='android';"
+               @"push('com.alipay.antstall.sign.today',[{source:S,systemType:ST,version:V}],function(){"
+               @"push('com.alipay.antstall.task.list',[{source:S,systemType:ST,version:V}],function(r2){"
                @"var types=strs(r2,'taskType',8);for(var i=0;i<types.length;i++)(function(t){"
-               @"push('com.alipay.antstall.task.finish',[{source:S,systemType:'ios',taskType:t,version:V}],function(r3){"
-               @"var pid=first(r3,'prizeId',''),amt=first(r3,'amount',0);if(!amt)amt=first(r3,'prizeAmount',0);"
-               @"if(pid){push('com.alipay.antstall.task.award',[{amount:String(amt||1),prizeId:String(pid),source:S,systemType:'ios',taskType:t,version:V}]);CLAIM++;}"
+               @"push('com.alipay.antstall.task.finish',[{source:S,systemType:ST,taskType:t,version:V}],function(r3){"
+               @"var pid=first(r3,'prizeId','')||first(r3,'rewardId','')||first(r3,'awardId','')||first(r3,'prizeID','');"
+               @"var amt=first(r3,'amount',0)||first(r3,'prizeAmount',0)||first(r3,'awardAmount',0);"
+               @"if(pid){push('com.alipay.antstall.task.award',[{amount:String(amt||1),prizeId:String(pid),source:S,systemType:ST,taskType:t,version:V}]);CLAIM++;}"
                @"});})(types[i]);"
-               @"push('com.alipay.antstall.manure.collectManure',[{source:S,systemType:'ios',version:V}]);CLAIM++;"
+               @"push('com.alipay.antstall.manure.collectManure',[{source:S,systemType:ST,version:V}]);CLAIM++;"
                @"});});";
     }
     if ([mid isEqualToString:@"sports"]) {
@@ -405,6 +431,34 @@ static NSString *AFExtActionBody(NSString *mid) {
                @"push('alipay.antmember.forest.h5.queryAreaTrees',[{}],function(){"
                @"push('alipay.antforest.forest.h5.queryTreeItemsForExchange',[{cityCode:'',itemTypes:'',source:'chInfo_ch_appcenter__chsub_9patch',version:'20230522'}]);"
                @"});});";
+    }
+    // v4.7.0 真实公益捐赠：每天最多一次(localStorage 日期去重)、保守额度、跳过自营项目。
+    // 端点来自 Android 逆向(Sesame-GR/XQuickEnergy)，iOS 未必支持——靠检测日志实测。
+    if ([mid isEqualToString:@"eggsdonate"]) {
+        return @"var DK='__afeg_eggsdonate_'+new Date().toISOString().slice(0,10);"
+               @"try{if(localStorage.getItem(DK)){window[RKEY]=JSON.stringify({act:0,claim:0,memo:'今日已捐蛋'});return;}}catch(e){}"
+               @"push('com.alipay.antfarm.listActivityInfo',[{requestType:'NORMAL',sceneCode:'ANTFARM',source:'H5',version:'1.8.2302070202.46'}],function(r){"
+               @"var acts=(r&&r.activityInfos)||[];var done=0;"
+               @"for(var i=0;i<acts.length&&done<1;i++){var a=acts[i];try{"
+               @"if(a.projectType==='SOLDBY')continue;"
+               @"var lim=Number(a.donationLimit||0),tot=Number(a.donationTotal||0);if(lim-tot<=0)continue;"
+               @"var aid=a.activityId;if(!aid)continue;"
+               @"push('com.alipay.antfarm.donation',[{activityId:aid,donationAmount:1,requestType:'NORMAL',sceneCode:'ANTFARM',source:'H5',version:'1.8.2302070202.46'}],function(dr){if(dr&&(dr.memo==='SUCCESS'||dr.resultCode==='SUCCESS'))CLAIM++;});"
+               @"done++;CLAIM++;"
+               @"}catch(e){}}"
+               @"try{localStorage.setItem(DK,'1');}catch(e){}"
+               @"});";
+    }
+    if ([mid isEqualToString:@"walkdonate"]) {
+        return @"var DK='__afeg_walkdonate_'+new Date().toISOString().slice(0,10);"
+               @"try{if(localStorage.getItem(DK)){window[RKEY]=JSON.stringify({act:0,claim:0,memo:'今日已捐步'});return;}}catch(e){}"
+               @"push('alipay.antsports.walk.charity.queryProjectList',[{chInfo:'chInfo_ch_appcenter__chsub_9patch',clientOS:'android',features:['DAILY_STEPS_RANK_V2','STEP_BATTLE','CLUB_HOME_CARD','NEW_HOME_PAGE_STATIC','CLOUD_SDK_AUTH','STAY_ON_COMPLETE','EXTRA_TREASURE_BOX','PROP','PROPV2'],index:0,projectListUseVertical:true}],function(r){"
+               @"var coins=Number((r&&r.charityCoinCount)||0);if(coins<10){window[RKEY]=JSON.stringify({act:ACT,claim:0,memo:'公益币不足10'});return;}"
+               @"var pp=(r&&r.projectPage&&r.projectPage.data)||[];var picked='';"
+               @"for(var i=0;i<pp.length;i++){var b=pp[i]&&pp[i].basicModel;if(b&&b.footballFieldStatus==='OPENING_DONATE'&&b.projectId){picked=b.projectId;break;}}"
+               @"if(picked){push('alipay.antsports.walk.charity.donate',[{chInfo:'chInfo_ch_appcenter__chsub_9patch',clientOS:'android',donateCharityCoin:10,features:['DAILY_STEPS_RANK_V2','STEP_BATTLE','CLUB_HOME_CARD','NEW_HOME_PAGE_STATIC','CLOUD_SDK_AUTH','STAY_ON_COMPLETE','EXTRA_TREASURE_BOX','PROP','PROPV2'],projectId:picked}],function(dr){if(dr&&dr.resultCode==='SUCCESS')CLAIM++;});CLAIM++;}"
+               @"try{localStorage.setItem(DK,'1');}catch(e){}"
+               @"});";
     }
     return @"";
 }
@@ -714,6 +768,7 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
     [s appendFormat:@"---- 汇总：有效 %ld / 无效 %ld / 待判定 %ld ----\n", (long)valid, (long)invalid, (long)pending];
     [s appendString:@"判定依据：v4.5.0 起 JS 注入 AlipayJSBridge.call，回包走前端callback；业务型回包（含数据字段、无显式失败标志）记为成功✓，仅明确失败标志才记失败✗。\n"];
     [s appendString:@"v4.6.0：检测成功后自动注入 v3.3.28 完整动作链（做任务→领奖→签到→收能量），以「扩展动作·X·发包N/领奖M」单独记日志；\"有效\"仅代表端点通，请以动作日志为准。\n"];
+    [s appendString:@"v4.7.0：捐蛋/行走捐为真实公益捐赠，默认关闭；需到面板手动开启，每天最多1次、保守额度，每次捐赠单独记日志。\n"];
     [s appendString:@"处理方式：✅ 有效→保留；❌ 无效→到「扩展模块」面板关闭该项开关即可停发；⏳ 多跑几轮再定。\n"];
     [s appendString:@"==========================================\n"];
     return s;
@@ -745,6 +800,9 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
         @"orchardfert":  @"果园领肥料包：查询并领取果园肥料包",
         @"orcharddraw":  @"果园抽奖：领取果园抽奖/加倍机会",
         @"memberforest": @"会员森林合种树：拉取合种树/区域树列表（查询类）",
+        // v4.7.0 真实公益捐赠 —— 默认关闭，手动开启后每天最多捐一次
+        @"eggsdonate":   @"捐蛋·公益（默认关）：庄园爱心蛋捐给公益项目，每次1颗、每天1次。真实公益行为，不可逆，请谨慎开启",
+        @"walkdonate":   @"行走捐·公益（默认关）：运动公益币捐给公益项目，每次10币、每天1次。真实公益行为，不可逆，请谨慎开启",
     };
     return m[mid] ?: @"扩展模块";
 }
@@ -804,7 +862,7 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"扩展模块（12 项）";
+    self.title = @"扩展模块（14 项）";
     self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
 
     UILabel *tip = [[UILabel alloc] init];
