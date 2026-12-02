@@ -331,6 +331,103 @@ static id AFExtFindEvalTarget(id bridge) {
     return nil;
 }
 
+// ============ v4.6.0：按 v3.3.28 反编译原文移植的「完整动作链」JS ============
+// 说明：检测层（query 判定）保持不变；此处在 query 成功后额外注入，让模块真正执行
+// "做任务 → 领奖 → 签到 → 收能量"。动作链自带串行队列（Q/next/run），结果写入
+// window.__afextActions_<mid> = {act:发包数, claim:领奖动作数}，供原生记录日志。
+static NSString *AFExtActionBody(NSString *mid) {
+    if ([mid isEqualToString:@"goldenbean"]) {
+        return @"push('com.alipay.goldenbean.index',[{bizType:'MASTER',darwinSceneList:['indexLayoutTwo','indexPreRequestCacheAB','taskFlowHandGuide'],source:'babafarm',version:'20260803.01'}],function(r){"
+               @"var sk=first(r,'signKey',''),signed=first(r,'signed',null);"
+               @"if(signed===null)signed=first(r,'signStatus',null);if(signed===null)signed=first(r,'todaySigned',null);"
+               @"if(sk&&!signed){push('com.alipay.goldenbean.sign',[{bizType:'MASTER',signKey:String(sk),source:'babafarm',version:'20260803.01'}]);CLAIM++;}"
+               @"var tids=strs(r,'taskId',5);for(var i=0;i<tids.length;i++)(function(t){push('com.alipay.goldenbean.trigger',[{bizType:'MASTER',source:'babafarm',taskId:t,triggerType:'FINISH',version:'20260803.01'}]);CLAIM++;})(tids[i]);"
+               @"});";
+    }
+    if ([mid isEqualToString:@"antstall"]) {
+        return @"var V='0.1.2409191354.26',S='ch_appcenter__chsub_9patch';"
+               @"push('com.alipay.antstall.sign.today',[{source:S,systemType:'ios',version:V}],function(){"
+               @"push('com.alipay.antstall.task.list',[{source:S,systemType:'ios',version:V}],function(r2){"
+               @"var types=strs(r2,'taskType',8);for(var i=0;i<types.length;i++)(function(t){"
+               @"push('com.alipay.antstall.task.finish',[{source:S,systemType:'ios',taskType:t,version:V}],function(r3){"
+               @"var pid=first(r3,'prizeId',''),amt=first(r3,'amount',0);if(!amt)amt=first(r3,'prizeAmount',0);"
+               @"if(pid){push('com.alipay.antstall.task.award',[{amount:String(amt||1),prizeId:String(pid),source:S,systemType:'ios',taskType:t,version:V}]);CLAIM++;}"
+               @"});})(types[i]);"
+               @"push('com.alipay.antstall.manure.collectManure',[{source:S,systemType:'ios',version:V}]);CLAIM++;"
+               @"});});";
+    }
+    if ([mid isEqualToString:@"sports"]) {
+        return @"var PH={apiVersion:'energy',canAddHome:false,chInfo:'medical_health',clientAuthStatus:'not_support',clientOS:'ios',features:['DAILY_STEPS_RANK_V2','STEP_BATTLE','CLUB_HOME_CARD','NEW_HOME_PAGE_STATIC','CLOUD_SDK_AUTH','STAY_ON_COMPLETE','EXTRA_TREASURE_BOX','SUPPORT_AI'],source:'chInfo_ch_appcenter__chsub_9patch',userId:UID};"
+               @"push('com.alipay.sportshealth.biz.rpc.SportsHealthCoinTaskRpc.queryCoinTaskPanel',[PH],function(r){"
+               @"var tids=strs(r,'taskId',4);for(var i=0;i<tids.length;i++){push('com.alipay.sportshealth.biz.rpc.SportsHealthCoinTaskRpc.completeTask',[{taskId:tids[i],taskAction:'RECEIVE'}]);CLAIM++;}"
+               @"});";
+    }
+    if ([mid isEqualToString:@"neverland"]) {
+        return @"push('com.alipay.neverland.biz.rpc.queryBaseinfo',[{}],function(){"
+               @"push('com.alipay.neverland.biz.rpc.querySign',[{source:'jkdprizesign'}],function(r2){"
+               @"var signed=first(r2,'signed',null);if(signed===null)signed=first(r2,'signStatus',null);if(signed===null)signed=first(r2,'hasSign',null);"
+               @"if(signed===null||signed===false||signed===0||signed==='false'){push('com.alipay.neverland.biz.rpc.takeSign',[{signType:3,source:'jkdprizesign'}]);CLAIM++;}"
+               @"push('com.alipay.neverland.biz.rpc.queryTaskCenter',[{isAdvertisement:true}],function(r3){"
+               @"var ids=strs(r3,'medEnergyBallInfoRecordId',12);"
+               @"if(ids.length)push('com.alipay.neverland.biz.rpc.pickBubbleTaskEnergy',[{medEnergyBallInfoRecordIds:ids,pickAllEnergyBall:false}]);"
+               @"else push('com.alipay.neverland.biz.rpc.pickBubbleTaskEnergy',[{pickAllEnergyBall:true}]);CLAIM++;"
+               @"});});});";
+    }
+    if ([mid isEqualToString:@"reading"]) {
+        return @"var C='ch_appcenter__chsub_9patch',MC='1.0.0',YV='1.0.1397';"
+               @"push('com.alipay.antbookpromo.taskcenter.queryTaskCenterPage',[{bannerId:'',chInfo:C,hasAddHome:false,miniClientVersion:MC,supportFeatures:['prize_task_20230831'],yuyanVersion:YV}],function(r){"
+               @"var tids=strs(r,'taskId',6),tts=strs(r,'taskType',6),n=Math.min(tids.length,tts.length);"
+               @"for(var i=0;i<n;i++)(function(tid,tt){push('com.alipay.antbookpromo.taskcenter.taskFinish',[{chInfo:C,miniClientVersion:MC,taskId:tid,taskType:tt,yuyanVersion:YV}],function(){"
+               @"push('com.alipay.antbookpromo.taskcenter.collectTaskPrize',[{chInfo:C,miniClientVersion:MC,taskId:tid,taskType:tt,yuyanVersion:YV}]);CLAIM++;"
+               @"});})(tids[i],tts[i]);"
+               @"push('com.alipay.antbookpromo.taskcenter.queryTreasureBox',[{chInfo:C,miniClientVersion:MC,yuyanVersion:YV}],function(r2){"
+               @"var cd=first(r2,'countdownSeconds',0);if(!cd||Number(cd)<=0){push('com.alipay.antbookpromo.taskcenter.openTreasureBox',[{chInfo:C,miniClientVersion:MC,yuyanVersion:YV}]);CLAIM++;}"
+               @"});});";
+    }
+    if ([mid isEqualToString:@"dodo"]) {
+        return @"push('alipay.antdodo.rpc.h5.taskList',[{version:'20241203'}],function(r){"
+               @"var scenes=strs(r,'sceneCode',3),types=strs(r,'taskType',6);"
+               @"var sc=scenes.length?scenes[0]:'ANTFOREST_VITALITY_TASK';"
+               @"for(var i=0;i<types.length;i++)(function(t){var obn='dodo_'+t+'_'+Date.now();"
+               @"push('com.alipay.antiep.finishTask',[{outBizNo:obn,requestType:'rpc',sceneCode:sc,source:'af-biodiversity',taskType:t,uniqueId:UID}],function(){"
+               @"push('com.alipay.antiep.receiveTaskAward',[{ignoreLimit:0,requestType:'rpc',sceneCode:sc,source:'af-biodiversity',taskType:t}]);CLAIM++;"
+               @"});})(types[i]);"
+               @"});";
+    }
+    if ([mid isEqualToString:@"loanpromo"]) {
+        return @"push('com.alipay.loanpromoweb.promo.signin.query',[{cycleCount:7,cycleType:'d',extInfo:{},needContinuous:1,sceneId:'loanpromo'}],function(r){"
+               @"var sg=null;(function w(o,d){if(!o||typeof o!=='object'||d>6)return;for(var k in o){if(k==='signed'||k==='todaySigned'||k==='signStatus'){sg=o[k];return;}if(typeof o[k]==='object')w(o[k],d+1);}})(r,0);"
+               @"if(sg===false||sg===0||sg==='false'){push('com.alipay.loanpromoweb.promo.signin.trigger',[{}]);CLAIM++;}"
+               @"});";
+    }
+    if ([mid isEqualToString:@"memberforest"]) {
+        return @"push('alipay.antmember.forest.h5.queryUserCooperatePlantList',[{}],function(){"
+               @"push('alipay.antmember.forest.h5.queryAreaTrees',[{}],function(){"
+               @"push('alipay.antforest.forest.h5.queryTreeItemsForExchange',[{cityCode:'',itemTypes:'',source:'chInfo_ch_appcenter__chsub_9patch',version:'20230522'}]);"
+               @"});});";
+    }
+    return @"";
+}
+
+static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appName) {
+    NSString *body = AFExtActionBody(mid);
+    if (!body.length) return nil;
+    NSString *rk = [NSString stringWithFormat:@"__afextActions_%@", mid];
+    NSMutableString *js = [NSMutableString stringWithString:@"(function(){try{"];
+    [js appendFormat:@"var RKEY='%@',B=window.AlipayJSBridge;if(!B||!B.call)return;var H={source:'chInfo_ch_appcenter__chsub_9patch','ags-source':'chInfo_ch_appcenter__chsub_9patch'};var UID='%@',AFAPP='%@';", rk, uid ?: @"", appName ?: @"antfarm"];
+    [js appendString:@"var Q=[],IDX=0,GAP=1200,ACT=0,CLAIM=0;"];
+    [js appendString:@"function walk(o,key,out,d){if(o==null||d>6)return out;if(Object.prototype.toString.call(o)==='[object Array]'){for(var i=0;i<o.length;i++)walk(o[i],key,out,d+1);return out;}if(typeof o!=='object')return out;for(var k in o){if(!Object.prototype.hasOwnProperty.call(o,k))continue;if(k===key)out.push(o[k]);walk(o[k],key,out,d+1);}return out;}"];
+    [js appendString:@"function first(o,key,def){var a=walk(o,key,[],0);return a.length?a[0]:def;}"];
+    [js appendString:@"function strs(o,key,lim){var a=walk(o,key,[],0),r=[],seen={};for(var i=0;i<a.length;i++){var v=a[i];if(typeof v!=='string'||!v||v.length>120)continue;if(seen[v])continue;seen[v]=1;r.push(v);if(lim&&r.length>=lim)break;}return r;}"];
+    [js appendString:@"function push(op,req,cb){Q.push({op:op,req:req,cb:cb});}"];
+    [js appendString:@"function done(){window[RKEY]=JSON.stringify({act:ACT,claim:CLAIM,q:IDX});}"];
+    [js appendString:@"function next(){if(IDX>=Q.length){done();return;}var t=Q[IDX++];try{B.call('rpc',{operationType:t.op,showError:false,showLoading:false,headers:H,requestData:t.req,appName:AFAPP,getResponse:!!t.cb},function(r){ACT++;if(t.cb){try{t.cb(r);}catch(e){}}if(IDX<Q.length)setTimeout(next,GAP);else done();});}catch(e){if(IDX<Q.length)setTimeout(next,GAP);else done();}}"];
+    [js appendString:@"function run(){if(Q.length)setTimeout(next,0);else done();}"];
+    [js appendString:body];
+    [js appendString:@"run();}catch(e){window[RKEY]=JSON.stringify({act:0,claim:0,err:String(e&&e.message)});}})()"];
+    return js;
+}
+
 - (void)flushMessageForModule:(NSString *)mid bridge:(id)bridge url:(NSString *)url {
     NSString *op = AFExtOperation(mid);
     if (!op.length) return;
@@ -430,6 +527,19 @@ static id AFExtFindEvalTarget(id bridge) {
                 [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
                     @"扩展检测·%@ · %@%@", AFExtTitle(mid), ok ? @"回包成功✓" : @"回包失败✗",
                     memo.length ? [NSString stringWithFormat:@"（%@）", memo] : @""]];
+
+                // v4.6.0：query 判定成功后，额外注入 v3.3.28 完整动作链（做任务→领奖→签到→收能量）。
+                // 动作链自带串行队列，结果写 window.__afextActions_<mid>，延迟读取记录实际发包/领奖数。
+                if (ok) {
+                    NSString *uid = [AntForestManager sharedInstance].myUserId ?: @"";
+                    NSString *actionJs = AFExtActionScript(mid, uid, AFExtAppName(mid));
+                    if (actionJs.length) {
+                        @try {
+                            ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, actionJs, nil);
+                        } @catch (NSException *e) {}
+                        [weakSelf performSelector:@selector(readActionResultForModule:target:) withObject:mid withObject:target afterDelay:30.0];
+                    }
+                }
                 // 清理，便于下轮重新判定
                 @try {
                     NSString *clr = [NSString stringWithFormat:@"(function(){try{delete window.%@;}catch(e){}})()", resultKey];
@@ -444,6 +554,42 @@ static id AFExtFindEvalTarget(id bridge) {
 
     [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
         @"扩展·%@ · 已注入JS发包（%@，今日第%ld次）", AFExtTitle(mid), op, (long)cnt]];
+}
+
+// v4.6.0：延迟读取动作链执行结果（window.__afextActions_<mid>），记录本次实际发包/领奖动作数。
+- (void)readActionResultForModule:(NSString *)mid target:(id)target {
+    SEL evalSel = @selector(evaluateJavaScript:completionHandler:);
+    if (!target || ![target respondsToSelector:evalSel]) return;
+    NSString *rk = [NSString stringWithFormat:@"__afextActions_%@", mid];
+    NSString *readJs = [NSString stringWithFormat:@"(function(){try{return window.%@||'NONE';}catch(e){return 'ERR';}})()", rk];
+    @try {
+        ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, readJs, ^(id result, NSError *error) {
+            NSString *raw = (error || !result) ? @"NONE" : [NSString stringWithFormat:@"%@", result];
+            NSInteger act = 0, claim = 0;
+            NSString *errMemo = @"";
+            if ([raw hasPrefix:@"{"]) {
+                NSData *jd = [raw dataUsingEncoding:NSUTF8StringEncoding];
+                NSDictionary *jo = [NSJSONSerialization JSONObjectWithData:jd options:0 error:nil];
+                if ([jo isKindOfClass:NSDictionary.class]) {
+                    act = [jo[@"act"] integerValue];
+                    claim = [jo[@"claim"] integerValue];
+                    errMemo = jo[@"err"] ?: @"";
+                }
+            }
+            if (act > 0 || claim > 0) {
+                [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
+                    @"扩展动作·%@ · 执行完成（发包%ld / 领取动作%ld）", AFExtTitle(mid), (long)act, (long)claim]];
+            } else {
+                [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
+                    @"扩展动作·%@ · 未产生领取动作（发包%ld）%@", AFExtTitle(mid), (long)act,
+                    errMemo.length ? [NSString stringWithFormat:@"（JS异常:%@）", errMemo] : @""]];
+            }
+            @try {
+                NSString *clr = [NSString stringWithFormat:@"(function(){try{delete window.%@;}catch(e){}})()", rk];
+                ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, clr, nil);
+            } @catch (NSException *e) {}
+        });
+    } @catch (NSException *e) {}
 }
 
 #pragma mark - 触发
@@ -565,6 +711,7 @@ static id AFExtFindEvalTarget(id bridge) {
     }
     [s appendFormat:@"---- 汇总：有效 %ld / 无效 %ld / 待判定 %ld ----\n", (long)valid, (long)invalid, (long)pending];
     [s appendString:@"判定依据：v4.5.0 起 JS 注入 AlipayJSBridge.call，回包走前端callback；业务型回包（含数据字段、无显式失败标志）记为成功✓，仅明确失败标志才记失败✗。\n"];
+    [s appendString:@"v4.6.0：检测成功后自动注入 v3.3.28 完整动作链（做任务→领奖→签到→收能量），以「扩展动作·X·发包N/领奖M」单独记日志；\"有效\"仅代表端点通，请以动作日志为准。\n"];
     [s appendString:@"处理方式：✅ 有效→保留；❌ 无效→到「扩展模块」面板关闭该项开关即可停发；⏳ 多跑几轮再定。\n"];
     [s appendString:@"==========================================\n"];
     return s;
