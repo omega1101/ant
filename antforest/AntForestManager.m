@@ -1112,10 +1112,14 @@ static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过�
 }
 
 // v4.7.11：构造进度行内容，纯数字 "X/N（80%）· 最近：任务名"，不带进度条。
+// v4.7.12：加"跳过 N"（该类当天需手动交互/跨天恢复的任务数），解释 X/N 的缺口；同类零散事件全部并入这一行。
 - (NSString *)afProgressLineBody:(NSString *)cat done:(NSInteger)done total:(NSInteger)total recent:(NSString *)recent {
     NSString *head = total > 0
         ? [NSString stringWithFormat:@"%ld/%ld（%ld%%）", (long)done, (long)total, (long)MIN(100, done * 100 / total)]
         : [NSString stringWithFormat:@"第%ld项", (long)done];
+    NSString *dayKey = getCurrentDateString();
+    NSInteger skipped = [[NSUserDefaults.standardUserDefaults objectForKey:[NSString stringWithFormat:@"afp_skip_%@_%@", cat, dayKey]] integerValue];
+    if (skipped > 0) head = [NSString stringWithFormat:@"%@ · 跳过%ld", head, (long)skipped];
     return recent.length ? [NSString stringWithFormat:@"%@ · 最近：%@", head, recent] : head;
 }
 
@@ -1133,6 +1137,34 @@ static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过�
     NSString *out = stage;
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     NSString *dayKey = getCurrentDateString();
+
+    // v4.7.12：同类零散事件合并到进度行，不再单独刷屏。
+    //  (a) "需手动交互完成，已自动跳过（当天不再尝试，跨天恢复）"：计入该类"跳过 N"，刷新进度行最近状态。
+    //  (b) "当前所有…已全部领取完毕"：刷新进度行最近状态为"今日任务已全部领完"。
+    //  两类都 return 不再 addLog——面板里每类始终只有那一条 ⟳ 进度行。
+    NSString *noiseCat = [self afClaimCategoryForStage:stage];
+    BOOL manualSkip = ([stage rangeOfString:@"需手动交互完成，已自动跳过"].location != NSNotFound);
+    BOOL allDone = ([stage rangeOfString:@"已全部领取完毕"].location != NSNotFound);
+    if (manualSkip || allDone) {
+        if (noiseCat.length) {
+            if (manualSkip) {
+                NSString *skipKey = [NSString stringWithFormat:@"afp_skip_%@_%@", noiseCat, dayKey];
+                [d setInteger:[[d objectForKey:skipKey] integerValue] + 1 forKey:skipKey];
+            }
+            NSInteger done = [[d objectForKey:[NSString stringWithFormat:@"afp_claimcat_%@_%@", noiseCat, dayKey]] integerValue];
+            NSInteger total = [[d objectForKey:[NSString stringWithFormat:@"afp_total_%@_%@", noiseCat, dayKey]] integerValue];
+            NSString *recent = nil;
+            if (manualSkip) {
+                NSString *tn = [self afTaskNameFromStage:stage];
+                recent = tn.length ? [NSString stringWithFormat:@"%@（需手动·跨天恢复）", tn] : @"需手动任务（跨天恢复）";
+            } else {
+                recent = @"今日任务已全部领完";
+            }
+            NSString *body = [self afProgressLineBody:noiseCat done:done total:total recent:recent];
+            [self afUpsertCategoryProgressLine:noiseCat body:body];
+        }
+        return;  // 有类别→并入进度行；无类别→纯静默（"已全部领取完毕"无信息价值）
+    }
 
     // 进程内去重表：同一任务当天只记一条 ▸ 起点，跨天自动清空。
     static NSMutableSet *seenStarts = nil;
