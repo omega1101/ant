@@ -36,6 +36,7 @@
 #import "AntForestExtModules.h"
 #import "AntForestManager.h"
 #import <objc/runtime.h>
+#import <objc/message.h>
 
 // AntForestManager 的类方法 getNumberRandom: 未在公开头文件中声明，此处前向声明避免编译告警
 @interface AntForestManager (AFExtPrivate)
@@ -338,28 +339,31 @@ static id AFExtFindEvalTarget(id bridge) {
     [d setDouble:now forKey:[self counterKeyForModule:mid prefix:kAFExtCooldownPrefix]];
 
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        // 读回包结果：evaluateJavaScript 读 window.<resultKey>
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        // 读回包结果：evaluateJavaScript 读 window.<resultKey>。
+        // v4.4.0 判定原则：每种情况都给出明确结论（成功/失败），不再留"待判定"死循环。
         NSString *readJs = [NSString stringWithFormat:@"(function(){try{return window.%@||'PENDING';}catch(e){return 'ERR';}})()", resultKey];
         @try {
             ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, readJs, ^(id result, NSError *error) {
-                if (error || !result) return;
-                NSString *raw = [NSString stringWithFormat:@"%@", result];
                 BOOL ok = NO;
                 NSString *memo = @"";
-                if ([raw isEqualToString:@"SENT"] || [raw isEqualToString:@"PENDING"] ||
-                    [raw hasPrefix:@"ERR"] || [raw isEqualToString:@"NOBRIDGE"]) {
-                    // 尚未回调/无桥接：不计有效，让下次判定；NOBRIDGE/ERR 记为失败
-                    if ([raw isEqualToString:@"NOBRIDGE"] || [raw hasPrefix:@"ERR"]) ok = NO;
-                    else return;
-                } else {
+                NSString *raw = (error || !result) ? @"ERR" : [NSString stringWithFormat:@"%@", result];
+                if ([raw hasPrefix:@"{"]) {
+                    // JS callback 已写入结果 JSON
                     NSData *jd = [raw dataUsingEncoding:NSUTF8StringEncoding];
                     NSDictionary *jo = [NSJSONSerialization JSONObjectWithData:jd options:0 error:nil];
                     if ([jo isKindOfClass:NSDictionary.class]) {
                         ok = [jo[@"ok"] boolValue];
                         memo = jo[@"memo"] ?: @"";
                     }
+                } else if ([raw isEqualToString:@"SENT"] || [raw isEqualToString:@"PENDING"]) {
+                    memo = @"前端回调未返回（该op在当前页面上下文不可用或回包未触发）";
+                } else if ([raw isEqualToString:@"NOBRIDGE"]) {
+                    memo = @"页面无AlipayJSBridge";
+                } else {
+                    memo = [NSString stringWithFormat:@"JS异常:%@", [raw substringToIndex:MIN((NSUInteger)40, raw.length)]];
                 }
+                // 无论成功失败都记判定，让日志对每个功能给出确定性结论
                 [weakSelf observeOperationType:op success:ok];
                 [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
                     @"扩展检测·%@ · %@%@", AFExtTitle(mid), ok ? @"回包成功✓" : @"回包失败✗",
@@ -370,7 +374,10 @@ static id AFExtFindEvalTarget(id bridge) {
                     ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, clr, nil);
                 } @catch (NSException *e) {}
             });
-        } @catch (NSException *e) {}
+        } @catch (NSException *e) {
+            [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
+                @"扩展检测·%@ · 回包失败✗（读取WebView异常）", AFExtTitle(mid)]];
+        }
     });
 
     [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
@@ -495,8 +502,8 @@ static id AFExtFindEvalTarget(id bridge) {
             broken ? @"/已熔断" : @""];
     }
     [s appendFormat:@"---- 汇总：有效 %ld / 无效 %ld / 待判定 %ld ----\n", (long)valid, (long)invalid, (long)pending];
-    [s appendString:@"判定依据：回包 success/resultCode；连续4次无有效回包自动熔断。\n"];
-    [s appendString:@"建议：✅ 保留；❌ 到面板关闭或删除代码；⏳ 再观察一轮。\n"];
+    [s appendString:@"判定依据：v4.4.0 起 JS 注入 AlipayJSBridge.call，回包走前端callback；每次发包后读取结果明确记为成功✓或失败✗。\n"];
+    [s appendString:@"处理方式：✅ 有效→保留；❌ 无效→到「扩展模块」面板关闭该项开关即可停发；⏳ 多跑几轮再定。\n"];
     [s appendString:@"==========================================\n"];
     return s;
 }
