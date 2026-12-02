@@ -10,6 +10,7 @@
 //
 
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -49,9 +50,37 @@ NS_ASSUME_NONNULL_BEGIN
 /// 模块状态汇总（供日志输出）
 - (NSString *)statusSummary;
 
+/// v4.1.0: 单模块一行状态（供二级面板显示）
+- (NSString *)statusLineForModule:(NSString *)moduleId;
+
+/// v4.1.0: 设置模块开关
+- (void)setEnabled:(BOOL)enabled forModule:(NSString *)moduleId;
+
+/// v4.1.0: 是否熔断
+- (BOOL)isCircuitBrokenForModule:(NSString *)moduleId;
+
+/// v4.1.0: 今日发包次数
+- (NSInteger)dayCountForModule:(NSString *)moduleId;
+
+/// v4.1.0: 累计有效次数
+- (NSInteger)successCountForModule:(NSString *)moduleId;
+
+/// v4.1.0: 是否已捕获到该模块的专用容器 bridge
+- (BOOL)hasCaptureForModule:(NSString *)moduleId;
+
+/// v4.1.0: 模块说明文案
+- (NSString *)detailForModule:(NSString *)moduleId;
+
 /// 重置某模块当天冷却（调试用）
 - (void)resetCooldownForModule:(NSString *)moduleId;
 
+/// 重置所有模块当天状态（面板"重置今日"用）
+- (void)resetAllModulesToday;
+
+@end
+
+/// v4.1.0 二级面板：8 项扩展模块逐项开关 + 状态
+@interface AntForestExtModulesPanel : UIViewController <UITableViewDataSource, UITableViewDelegate>
 @end
 
 NS_ASSUME_NONNULL_END

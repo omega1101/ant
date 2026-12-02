@@ -295,13 +295,25 @@ static NSString *AFExtAppName(NSString *mid) {
     id bridge = self.bridges[mid];
     NSString *url = self.urls[mid];
     if (!bridge) {
-        // 兜底：从 Manager 按模块取已绑定 bridge
+        // 兜底1：从 Manager 按模块取已绑定 bridge
         AntForestManager *m = [AntForestManager sharedInstance];
         if ([mid isEqualToString:@"orchard"]) { bridge = m.farmBridge; url = m.farmH5Url; }
         else if ([mid isEqualToString:@"neverland"]) { bridge = m.monopolyBridge; url = m.monopolyH5Url; }
         if (bridge && url.length) { self.bridges[mid] = bridge; self.urls[mid] = url; }
     }
-    if (!bridge || !url.length) return; // 无容器不发，避免无效请求触发风控
+    if (!bridge || !url.length) {
+        // v4.1.0 兜底2：跨容器主动发包。RPC 走统一 handlerName="rpc" 原生网关，
+        // 由 operationType + appName 决定业务，与当前 WebView 页面无关（与 Android 同通道）。
+        // 复用森林首页 bridge 作为网关，让 8 项模块无需用户手动进入对应页面即可发包。
+        // 有效性由回包自检 + 连续失败熔断负责筛选，无效模块自动停发，可按日志删除。
+        AntForestManager *m = [AntForestManager sharedInstance];
+        id anyBridge = m.jsBridge;
+        if (anyBridge && [anyBridge respondsToSelector:@selector(_doFlushMessageQueue:url:)]) {
+            bridge = anyBridge;
+            url = [m effectiveUrlForBridge:anyBridge] ?: @"https://render.alipay.com/p/yuyan/180020010001247580/home.html";
+        }
+    }
+    if (!bridge || !url.length) return; // 完全没有 bridge 时不发，避免无效请求触发风控
 
     [self flushMessageForModule:mid bridge:bridge url:url];
 }
@@ -314,8 +326,10 @@ static NSString *AFExtAppName(NSString *mid) {
 }
 
 - (void)runAllRegisteredModules {
+    // v4.1.0: 跨容器主动发包——遍历所有启用模块（runModule 内部有 jsBridge 网关兜底、
+    // 冷却/每日上限/熔断/回包自检），不再要求必须先捕获专用容器 bridge。
     for (NSString *mid in AFExtModuleIds()) {
-        if (self.bridges[mid]) [self runModule:mid];
+        [self runModule:mid];
     }
 }
 
@@ -369,6 +383,160 @@ static NSString *AFExtAppName(NSString *mid) {
     [self saveCounter:moduleId prefix:kAFExtFailPrefix value:0];
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     [d removeObjectForKey:[self counterKeyForModule:moduleId prefix:kAFExtCooldownPrefix]];
+}
+
+#pragma mark - v4.1.0 面板数据接口
+
+- (NSString *)detailForModule:(NSString *)mid {
+    NSDictionary *m = @{
+        @"dodo":       @"神奇物种：拉取 Dodo 日常任务列表并领取（需对应业务网关）",
+        @"reading":    @"阅读森林：拉取任务中心页面并领取阅读奖励",
+        @"antstall":   @"蚂蚁新村：拉取新村任务列表并自动处理",
+        @"sports":     @"运动健康：拉取运动金币任务面板并领取",
+        @"goldenbean": @"金豆：拉取金豆首页任务并领取",
+        @"loanpromo":  @"消费金推广：拉取签到页并领取签到奖励",
+        @"neverland":  @"保护地：拉取保护地基信息与巡护任务",
+        @"orchard":    @"果园增强：拉取果园首页任务并领取",
+    };
+    return m[mid] ?: @"扩展模块";
+}
+
+- (void)setEnabled:(BOOL)enabled forModule:(NSString *)moduleId {
+    if (!moduleId.length) return;
+    NSString *key = [kAFExtEnablePrefix stringByAppendingString:moduleId];
+    [NSUserDefaults.standardUserDefaults setBool:enabled forKey:key];
+    [NSUserDefaults.standardUserDefaults synchronize];
+    [[AntForestManager sharedInstance] recordStage:[NSString stringWithFormat:
+        @"扩展·%@ · 已%@", AFExtTitle(moduleId), enabled ? @"开启" : @"关闭"]];
+}
+
+- (BOOL)isCircuitBrokenForModule:(NSString *)moduleId {
+    if (!moduleId.length) return NO;
+    NSInteger f = [self.failCount[moduleId] integerValue];
+    return f >= kAFExtFailThreshold;
+}
+
+- (NSInteger)dayCountForModule:(NSString *)moduleId { return [self.dayCount[moduleId] integerValue]; }
+- (NSInteger)successCountForModule:(NSString *)moduleId { return [self.successCount[moduleId] integerValue]; }
+
+- (BOOL)hasCaptureForModule:(NSString *)moduleId {
+    if (!moduleId.length) return NO;
+    id b = self.bridges[moduleId];
+    if (b) return YES;
+    AntForestManager *m = [AntForestManager sharedInstance];
+    if ([moduleId isEqualToString:@"orchard"]) return m.farmBridge != nil;
+    if ([moduleId isEqualToString:@"neverland"]) return m.monopolyBridge != nil;
+    return NO;
+}
+
+- (NSString *)statusLineForModule:(NSString *)moduleId {
+    NSString *state = [self enabledForModule:moduleId] ? @"开" : @"关";
+    NSString *cap = [self hasCaptureForModule:moduleId] ? @"专用容器" : @"跨容器网关";
+    NSString *broken = [self isCircuitBrokenForModule:moduleId] ? @" · 今日已熔断" : @"";
+    return [NSString stringWithFormat:@"%@ · %@ · 今日%ld包/%ld有效 · 连续无效%ld%@",
+        state, cap,
+        (long)[self dayCountForModule:moduleId],
+        (long)[self successCountForModule:moduleId],
+        (long)[self.failCount[moduleId] integerValue], broken];
+}
+
+- (void)resetAllModulesToday {
+    for (NSString *mid in AFExtModuleIds()) {
+        self.lastRun[mid] = @(0);
+        self.failCount[mid] = @(0);
+        self.dayCount[mid] = @(0);
+        self.successCount[mid] = @(0);
+        [self saveCounter:mid prefix:kAFExtFailPrefix value:0];
+        [self saveCounter:mid prefix:kAFExtDayPrefix value:0];
+        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+        [d removeObjectForKey:[self counterKeyForModule:mid prefix:kAFExtCooldownPrefix]];
+    }
+    [[AntForestManager sharedInstance] recordStage:@"扩展模块 · 今日状态已重置，下一轮调度重新发包"];
+}
+
+@end
+
+#pragma mark - v4.1.0 二级面板
+
+@implementation AntForestExtModulesPanel
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"扩展模块（8 项）";
+    self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
+
+    UILabel *tip = [[UILabel alloc] init];
+    tip.text = @"每项独立开关。默认全部开启，通过回包自检自动识别有效性：连续无有效回包当日熔断。无效项可在日志确认后关闭。";
+    tip.font = [UIFont systemFontOfSize:12];
+    tip.textColor = [UIColor secondaryLabelColor];
+    tip.numberOfLines = 0;
+    tip.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:tip];
+
+    UITableView *tv = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    tv.dataSource = self;
+    tv.delegate = self;
+    tv.translatesAutoresizingMaskIntoConstraints = NO;
+    [tv registerClass:[UITableViewCell class] forCellReuseIdentifier:@"afextcell"];
+    [self.view addSubview:tv];
+
+    UIButton *resetBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [resetBtn setTitle:@"重置今日状态（重新发包）" forState:UIControlStateNormal];
+    [resetBtn addTarget:self action:@selector(resetToday) forControlEvents:UIControlEventTouchUpInside];
+    resetBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:resetBtn];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [tip.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:12],
+        [tip.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:20],
+        [tip.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-20],
+        [tv.topAnchor constraintEqualToAnchor:tip.bottomAnchor constant:12],
+        [tv.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [tv.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [tv.bottomAnchor constraintEqualToAnchor:resetBtn.topAnchor constant:-8],
+        [resetBtn.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:20],
+        [resetBtn.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-20],
+        [resetBtn.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-16],
+    ]];
+}
+
+- (void)resetToday {
+    [[AntForestExtModules sharedInstance] resetAllModulesToday];
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return [AntForestExtModules sharedInstance].allModuleIds.count;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"afextcell" forIndexPath:indexPath];
+    AntForestExtModules *ext = [AntForestExtModules sharedInstance];
+    NSString *mid = ext.allModuleIds[indexPath.row];
+    cell.textLabel.text = [NSString stringWithFormat:@"%@（%@）", [ext titleForModule:mid], mid];
+    cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@", [ext detailForModule:mid], [ext statusLineForModule:mid]];
+    cell.detailTextLabel.numberOfLines = 0;
+    cell.detailTextLabel.font = [UIFont systemFontOfSize:11];
+    cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+
+    UISwitch *sw = [[UISwitch alloc] init];
+    sw.on = [ext enabledForModule:mid];
+    sw.tag = 4000 + indexPath.row;
+    [sw addTarget:self action:@selector(toggleModule:) forControlEvents:UIControlEventValueChanged];
+    cell.accessoryView = sw;
+    return cell;
+}
+
+- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
+    return 92;
+}
+
+- (void)toggleModule:(UISwitch *)sender {
+    AntForestExtModules *ext = [AntForestExtModules sharedInstance];
+    NSInteger row = sender.tag - 4000;
+    if (row < 0 || row >= (NSInteger)ext.allModuleIds.count) return;
+    NSString *mid = ext.allModuleIds[row];
+    [ext setEnabled:sender.on forModule:mid];
 }
 
 @end
