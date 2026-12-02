@@ -175,7 +175,7 @@ static NSString *AFExtRequestData(NSString *mid) {
         // listActivityInfo: [{requestType:'NORMAL',sceneCode:'ANTFARM',source:'H5',version:V}]
         @"eggsdonate":   @"{\"requestType\":\"NORMAL\",\"sceneCode\":\"ANTFARM\",\"source\":\"H5\",\"version\":\"1.8.2302070202.46\"}",
         // queryWalkStep: [{chInfo,clientOS,features,timeZone}] —— 捐步数前先查可捐步数 produceQuantity
-        @"walkdonate":   [NSString stringWithFormat:@"{\"chInfo\":\"%@\",\"clientOS\":\"android\",\"features\":[\"DAILY_STEPS_RANK_V2\",\"STEP_BATTLE\",\"CLUB_HOME_CARD\",\"NEW_HOME_PAGE_STATIC\",\"CLOUD_SDK_AUTH\",\"STAY_ON_COMPLETE\",\"EXTRA_TREASURE_BOX\",\"PROP\",\"PROPV2\"],\"timeZone\":\"GMT+08:00\"}", srcWithCh],
+        @"walkdonate":   [NSString stringWithFormat:@"{\"chInfo\":\"%@\",\"clientOS\":\"android\",\"features\":[\"DAILY_STEPS_RANK_V2\",\"STEP_BATTLE\",\"CLUB_HOME_CARD\",\"NEW_HOME_PAGE_STATIC\",\"CLOUD_SDK_AUTH\",\"STAY_ON_COMPLETE\",\"EXTRA_TREASURE_BOX\",\"NEW_HOME_PAGE_STATIC\",\"SUPPORT_AI\",\"SUPPORT_TAB3\",\"SUPPORT_FLYRABBIT\",\"PROP\",\"PROPV2\",\"ASIAN_GAMES\"],\"timeZone\":\"Asia/Shanghai\"}", srcWithCh],
     };
     return m[mid] ?: @"{}";
 }
@@ -464,19 +464,22 @@ static NSString *AFExtActionBody(NSString *mid) {
         //   ②步数多候选：produceQuantity / canDonateStep / availableStep / dailyStep 等递归取值。
         //   ③donateToken/activityId 多候选递归取值，兼容 iOS 回包结构差异。
         //   ④CLAIM 改为"捐赠成功后+1"（旧版发包即+1，虚报领奖数）。
-        return @"var DK='__afeg_v473_walk_'+new Date().toISOString().slice(0,10);"
-               @"try{if(localStorage.getItem(DK)){SAVE({act:0,claim:0,memo:'今日已捐步(成功)',fin:1});return;}}catch(e){}"
-               @"var FEAT=['DAILY_STEPS_RANK_V2','STEP_BATTLE','CLUB_HOME_CARD','NEW_HOME_PAGE_STATIC','CLOUD_SDK_AUTH','STAY_ON_COMPLETE','EXTRA_TREASURE_BOX','PROP','PROPV2'];"
-               @"push('alipay.antsports.walk.user.queryWalkStep',[{chInfo:'chInfo_ch_appcenter__chsub_9patch',clientOS:'android',features:FEAT,timeZone:'GMT+08:00'}],function(r){"
-               @"var steps=Number(first(r,'produceQuantity',0)||first(r,'canDonateStep',0)||first(r,'availableStep',0)||first(r,'canDonateQuantity',0)||0);"
-               @"if(steps<=0&&r&&r.dailyStepModel)steps=Number(first(r.dailyStepModel,'produceQuantity',0)||first(r.dailyStepModel,'stepCount',0)||0);"
-               @"if(steps<=0){SAVE({act:ACT,claim:0,memo:'无可捐步数(steps=0)',fin:1});return;}"
-               @"push('alipay.charity.mobile.donate.walk.walkDonateSignInfo',[{needDonateAction:false,source:'walkDonateHome',steps:steps,timezoneId:'GMT+08:00'}]);"
-               @"push('alipay.charity.mobile.donate.walk.home',[{module:'3',steps:steps,timezoneId:'GMT+08:00'}],function(h){"
+        return @"var DK='__afeg_v474_walk_'+new Date().toISOString().slice(0,10);"
+               @"try{if(localStorage.getItem(DK)){SAVE({act:0,claim:0,memo:'今日已捐步(成功)',fin:1});STOP=1;return;}}catch(e){}"
+               @"var FEAT=['DAILY_STEPS_RANK_V2','STEP_BATTLE','CLUB_HOME_CARD','NEW_HOME_PAGE_STATIC','CLOUD_SDK_AUTH','STAY_ON_COMPLETE','EXTRA_TREASURE_BOX','NEW_HOME_PAGE_STATIC','SUPPORT_AI','SUPPORT_TAB3','SUPPORT_FLYRABBIT','PROP','PROPV2','ASIAN_GAMES'];"
+               @"push('alipay.antsports.walk.user.queryWalkStep',[{chInfo:'chInfo_ch_appcenter__chsub_9patch',clientOS:'android',features:FEAT,timeZone:'Asia/Shanghai'}],function(r){"
+               @"var dg='';try{dg=JSON.stringify(r).slice(0,260);}catch(e){dg=String(r).slice(0,120);}"
+               @"var steps=Number(first(r,'produceQuantity',0)||first(r,'canDonateStep',0)||first(r,'availableStep',0)||first(r,'canDonateQuantity',0)||first(r,'produceStep',0)||0);"
+               @"if(!(steps>0)&&r&&r.dailyStepModel)steps=Number(first(r.dailyStepModel,'produceQuantity',0)||first(r.dailyStepModel,'stepCount',0)||first(r.dailyStepModel,'consumeQuantity',0)||0);"
+               @"if(!(steps>0)){ABORT('无可捐步数 steps=0 回包:'+dg);return;}"
+               @"push('alipay.charity.mobile.donate.walk.walkDonateSignInfo',[{needDonateAction:false,source:'walkDonateHome',steps:steps,timezoneId:'Asia/Shanghai'}]);"
+               @"push('alipay.charity.mobile.donate.walk.home',[{module:'3',steps:steps,timezoneId:'Asia/Shanghai'}],function(h){"
+               @"var hg='';try{hg=JSON.stringify(h).slice(0,200);}catch(e){}"
                @"var token=first(h,'donateToken','')||first(h,'token','');"
                @"var act=first(h,'activityId','')||first(h,'actId','');"
-               @"if(!token||!act){SAVE({act:ACT,claim:0,memo:'无donateToken/activityId',fin:1});return;}"
-               @"push('alipay.charity.mobile.donate.walk.exchange',[{actId:act,count:steps,donateToken:token,timezoneId:'GMT+08:00',ver:0}],function(dr){"
+               @"var exf=first(h,'exchangeFlag',null);"
+               @"if(!token||!act){ABORT('无token/act 回包:'+hg);return;}"
+               @"push('alipay.charity.mobile.donate.walk.exchange',[{actId:act,count:steps,donateToken:token,timezoneId:'Asia/Shanghai',ver:0}],function(dr){"
                @"var ok=dr&&(first(dr,'isSuccess',false)===true||first(dr,'success',false)===true||first(dr,'resultCode','')==='SUCCESS');"
                @"if(ok){CLAIM++;try{localStorage.setItem(DK,'1');}catch(e){}}"
                @"else SAVE({act:ACT,claim:CLAIM,memo:'捐步exchange回包未确认成功',fin:1});});"
@@ -499,8 +502,9 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
     if (!body.length) return nil;
     NSString *rk = [NSString stringWithFormat:@"__afextActions_%@", mid];
     NSMutableString *js = [NSMutableString stringWithString:@"(function(){try{"];
-    [js appendFormat:@"var RKEY='%@',B=window.AlipayJSBridge;"
-        @"function SAVE(o){o=o||{};var s=JSON.stringify(o);try{localStorage.setItem(RKEY,s);}catch(e){}try{window[RKEY]=s;}catch(e){}};"
+    [js appendFormat:@"var RKEY='%@',B=window.AlipayJSBridge,MEMO='',STOP=0;"
+        @"function SAVE(o){o=o||{};if(MEMO&&!o.memo)o.memo=MEMO;var s=JSON.stringify(o);try{localStorage.setItem(RKEY,s);}catch(e){}try{window[RKEY]=s;}catch(e){}};"
+        @"function ABORT(m){MEMO=String(m||'').slice(0,150);STOP=1;SAVE({act:ACT,claim:CLAIM,q:IDX,fin:1});}"
         @"if(!B||!B.call){SAVE({act:0,claim:0,memo:'页面无AlipayJSBridge',fin:1});return;}"
         @"var H={source:'chInfo_ch_appcenter__chsub_9patch','ags-source':'chInfo_ch_appcenter__chsub_9patch'};"
         @"var UID='%@',AFAPP='%@';", rk, uid ?: @"", appName ?: @"antfarm"];
@@ -511,7 +515,7 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
     [js appendString:@"function push(op,req,cb){Q.push({op:op,req:req,cb:cb});}"];
     [js appendString:@"function done(){DONE=1;SAVE({act:ACT,claim:CLAIM,q:IDX,fin:1});}"];
     // 发包前 ACT++ 并即时落盘；getResponse 统一 true 保证 callback 触发推动队列；回包后再记一次领奖数。
-    [js appendString:@"function next(){if(IDX>=Q.length){done();return;}var t=Q[IDX++];ACT++;SAVE({act:ACT,claim:CLAIM,q:IDX,op:t.op,run:1});try{B.call('rpc',{operationType:t.op,showError:false,showLoading:false,headers:H,requestData:t.req,appName:AFAPP,getResponse:true},function(r){if(t.cb){try{t.cb(r);}catch(e){}}SAVE({act:ACT,claim:CLAIM,q:IDX,run:1});if(IDX<Q.length)setTimeout(next,GAP);else done();});}catch(e){SAVE({act:ACT,claim:CLAIM,q:IDX,memo:'发包异常:'+String(e&&e.message),run:1});if(IDX<Q.length)setTimeout(next,GAP);else done();}}"];
+    [js appendString:@"function next(){if(IDX>=Q.length){done();return;}var t=Q[IDX++];ACT++;SAVE({act:ACT,claim:CLAIM,q:IDX,op:t.op,run:1});try{B.call('rpc',{operationType:t.op,showError:false,showLoading:false,headers:H,requestData:t.req,appName:AFAPP,getResponse:true},function(r){if(t.cb){try{t.cb(r);}catch(e){MEMO='cb异常:'+String(e&&e.message);}}if(STOP){done();return;}SAVE({act:ACT,claim:CLAIM,q:IDX,run:1});if(IDX<Q.length)setTimeout(next,GAP);else done();});}catch(e){MEMO='发包异常:'+String(e&&e.message);SAVE({act:ACT,claim:CLAIM,q:IDX,fin:1});STOP=1;}}"];
     [js appendString:@"function run(){SAVE({act:0,claim:0,q:0,run:1});if(Q.length)setTimeout(next,0);else done();}"];
     [js appendString:body];
     [js appendString:@"run();}catch(e){SAVE({act:0,claim:0,memo:'脚本异常:'+String(e&&e.message),fin:1});}})()"];
@@ -828,6 +832,7 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
     [s appendString:@"v4.6.0：检测成功后自动注入 v3.3.28 完整动作链（做任务→领奖→签到→收能量），以「扩展动作·X·发包N/领奖M」单独记日志；\"有效\"仅代表端点通，请以动作日志为准。\n"];
     [s appendString:@"v4.7.2：动作链进度改存 localStorage 且每包即时落盘，读取提前到12秒；修复领奖励跳页导致的「发包0」假象，动作日志附末包op/早退原因。\n"];
     [s appendString:@"v4.7.3：公益模块修复——去重标记改为捐赠成功后才写(旧版查询回包即写死致永久早退)，DK key加v473前缀使旧错误标记失效；步数/活动/token多候选字段兜底；捐蛋/捐步仅在回包确认成功时+1。\n"];
+    [s appendString:@"v4.7.4：行走捐对齐XQuickEnergy权威参数(features补全14项/timeZone改Asia/Shanghai)；修复早退memo被后续SAVE覆盖的日志bug(加MEMO/STOP不再抹掉原因)；取不到步数时把回包结构打进日志便于精确对齐；DK key改v474。\n"];
     [s appendString:@"v4.7.0：捐蛋/行走捐为真实公益捐赠，默认关闭；需到面板手动开启，每天最多1次、保守额度，每次捐赠单独记日志。\n"];
     [s appendString:@"处理方式：✅ 有效→保留；❌ 无效→到「扩展模块」面板关闭该项开关即可停发；⏳ 多跑几轮再定。\n"];
     [s appendString:@"==========================================\n"];
