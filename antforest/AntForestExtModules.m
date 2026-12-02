@@ -537,7 +537,9 @@ static NSString *AFExtActionScript(NSString *mid, NSString *uid, NSString *appNa
                         @try {
                             ((void (*)(id, SEL, NSString *, void (^)(id, NSError *)))objc_msgSend)(target, evalSel, actionJs, nil);
                         } @catch (NSException *e) {}
-                        [weakSelf performSelector:@selector(readActionResultForModule:target:) withObject:mid withObject:target afterDelay:30.0];
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                            [weakSelf readActionResultForModule:mid target:target];
+                        });
                     }
                 }
                 // 清理，便于下轮重新判定
