@@ -1087,8 +1087,11 @@ static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过�
     BOOL any = NO;
     for (NSString *cat in cats) {
         NSInteger done = [[d objectForKey:[NSString stringWithFormat:@"afp_claimcat_%@_%@", cat, dayKey]] integerValue];
-        NSInteger total = [[d objectForKey:[NSString stringWithFormat:@"afp_total_%@_%@", cat, dayKey]] integerValue];
-        if (done <= 0 && total <= 0) continue;   // 当天未涉及的类别不显示
+        NSString *totalKey = [NSString stringWithFormat:@"afp_total_%@_%@", cat, dayKey];
+        NSInteger total = [[d objectForKey:totalKey] integerValue];
+        if (total < done) { total = done; [d setInteger:total forKey:totalKey]; }  // v4.7.10：杜绝 X>N 倒挂
+        // v4.7.10：只显示当天有真实完成（done>0）的类别，避免"0/N 空进度行"噪音（规划了但还没领奖的瞬时状态）。
+        if (done <= 0) continue;
         any = YES;
         NSInteger pct = total > 0 ? MIN(100, done * 100 / total) : 0;
         NSInteger filled = total > 0 ? MIN(10, done * 10 / total) : 0;
@@ -1156,7 +1159,11 @@ static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过�
         NSString *k = [NSString stringWithFormat:@"afp_claimcat_%@_%@", cat, dayKey];
         NSInteger done = [[d objectForKey:k] integerValue] + 1;
         [d setInteger:done forKey:k];
-        NSInteger total = [[d objectForKey:[NSString stringWithFormat:@"afp_total_%@_%@", cat, dayKey]] integerValue];
+        NSString *totalKey = [NSString stringWithFormat:@"afp_total_%@_%@", cat, dayKey];
+        NSInteger total = [[d objectForKey:totalKey] integerValue];
+        // v4.7.10：任务会动态刷新/重试，实际完成数可能超过"规划 N 项"的瞬时值。
+        // 分母抬到至少等于完成数，杜绝 2/1 这种倒挂；并按实际完成数滚动更新总数。
+        if (done > total) { total = done; [d setInteger:total forKey:totalKey]; }
         [seenStarts removeObject:[NSString stringWithFormat:@"%@|%@", cat, title ?: @""]];
         out = total > 0
             ? [NSString stringWithFormat:@"✅ [%@ %ld/%ld] 已领取“%@”", cat, (long)done, (long)total, title ?: @""]
