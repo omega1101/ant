@@ -60,7 +60,9 @@ static NSTimeInterval const kAFExtCooldown  = 180.0; // 同模块最小触发间
 // 模块元数据
 static NSArray<NSString *> *AFExtModuleIds(void) {
     return @[@"dodo", @"reading", @"antstall", @"sports",
-             @"goldenbean", @"loanpromo", @"neverland", @"orchard"];
+             @"goldenbean", @"loanpromo", @"neverland", @"orchard",
+             // v4.5.0 新增：果园完整链路（签到/领肥料包/抽奖）+ 会员森林合种树
+             @"orchardsign", @"orchardfert", @"orcharddraw", @"memberforest"];
 }
 
 static NSString *AFExtTitle(NSString *mid) {
@@ -73,6 +75,11 @@ static NSString *AFExtTitle(NSString *mid) {
         @"loanpromo":  @"消费金推广",
         @"neverland":  @"保护地",
         @"orchard":    @"果园增强",
+        // v4.5.0
+        @"orchardsign":  @"果园签到",
+        @"orchardfert":  @"果园领肥料包",
+        @"orcharddraw":  @"果园抽奖",
+        @"memberforest": @"会员森林合种树",
     };
     return m[mid] ?: mid;
 }
@@ -88,6 +95,11 @@ static NSString *AFExtOperation(NSString *mid) {
         @"loanpromo":  @"com.alipay.loanpromoweb.promo.signin.query",
         @"neverland":  @"com.alipay.neverland.biz.rpc.queryBaseinfo",
         @"orchard":    @"com.alipay.antfarm.orchardIndex",
+        // v4.5.0 果园完整链路 + 会员森林（op 取自 v3.3.28 反编译端点表）
+        @"orchardsign":  @"com.alipay.antfarm.orchardSign",
+        @"orchardfert":  @"com.alipay.antorchard.extraInfoSet",
+        @"orcharddraw":  @"com.alipay.antorchard.drawLottery",
+        @"memberforest": @"alipay.antmember.forest.h5.queryUserCooperatePlantList",
     };
     return m[mid] ?: @"";
 }
@@ -103,6 +115,11 @@ static NSArray<NSString *> *AFExtURLKeys(NSString *mid) {
         @"loanpromo":  @[@"loanpromoweb", @"loanpromo", @"consumeGold"],
         @"neverland":  @[@"neverland", @"protecteco", @"protectEco"],
         @"orchard":    @[@"orchard", @"antfarm"],
+        // v4.5.0
+        @"orchardsign":  @[@"orchardsign", @"orchard"],
+        @"orchardfert":  @[@"orchardfert", @"fertilizer", @"orchard"],
+        @"orcharddraw":  @[@"orcharddraw", @"drawLottery", @"orchard"],
+        @"memberforest": @[@"antmember", @"cooperateplant", @"memberforest", @"合种"],
     };
     return m[mid] ?: @[];
 }
@@ -134,6 +151,15 @@ static NSString *AFExtRequestData(NSString *mid) {
         @"neverland":  @"{}",
         // 逆向模板: orchardIndex([{inHomepage:'true',requestType:'NORMAL',sceneCode:'ORCHARD',source:chInfo,version:'0.1.2411251623.29'}])
         @"orchard":    [NSString stringWithFormat:@"{\"inHomepage\":\"true\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"%@\",\"version\":\"0.1.2411251623.29\"}", chInfo],
+        // v4.5.0 果园完整链路（v3.3.28 端点表真实参数）
+        // orchardSign: [{requestType:'NORMAL',sceneCode:'ORCHARD',signScene:'ANTFARM_ORCHARD_SIGN_V2',source:chInfo,version:'0.1.2411251623.29'}]
+        @"orchardsign":  [NSString stringWithFormat:@"{\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"signScene\":\"ANTFARM_ORCHARD_SIGN_V2\",\"source\":\"%@\",\"version\":\"0.1.2411251623.29\"}", chInfo],
+        // extraInfoSet 领肥料包: [{bizCode:'fertilizerPacket',bizParam:{action:'queryCollectFertilizerPacket'},...}]
+        @"orchardfert":  [NSString stringWithFormat:@"{\"bizCode\":\"fertilizerPacket\",\"bizParam\":{\"action\":\"queryCollectFertilizerPacket\"},\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"%@\",\"version\":\"0.1.2411251623.29\"}", chInfo],
+        // drawLottery 抽奖: [{lotteryScene:'receiveLotteryPlus',...}]
+        @"orcharddraw":  [NSString stringWithFormat:@"{\"lotteryScene\":\"receiveLotteryPlus\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"%@\",\"version\":\"0.1.2411251623.29\"}", chInfo],
+        // 会员森林合种树列表: [{}]
+        @"memberforest": @"{}",
     };
     return m[mid] ?: @"{}";
 }
@@ -149,6 +175,11 @@ static NSString *AFExtAppName(NSString *mid) {
         @"loanpromo":  @"loanpromoweb",
         @"neverland":  @"neverland",
         @"orchard":    @"antfarm",
+        // v4.5.0（果园系列继续用 antfarm；会员森林用 antmember 网关）
+        @"orchardsign":  @"antfarm",
+        @"orchardfert":  @"antfarm",
+        @"orcharddraw":  @"antfarm",
+        @"memberforest": @"antmember",
     };
     return m[mid] ?: @"";
 }
@@ -310,9 +341,40 @@ static id AFExtFindEvalTarget(id bridge) {
     // 回包走前端 JS callback，写入 window.__afextResult_<mid>，随后由原生读取判定。
     // 结果键用 mid 做后缀，避免多模块并发互相覆盖。
     NSString *resultKey = [NSString stringWithFormat:@"__afextResult_%@", mid];
+    // v4.5.0 判定修复：v3.3.28 逆向证实——多数业务 op 的回包是"纯业务结构"（递归取字段），
+    // 并没有 success/resultCode 标志。旧逻辑只认 success===true，会把这类成功回包误判为失败
+    // （典型：loanpromo 的 signin.query 回包只有 signed/todaySigned 字段）。
+    // 新判定：只要前端 callback 被触发且拿到非空对象/数组，即视为"该 op 在当前页面可用"（回包有效）；
+    // 仅当明确失败标志（success===false / resultCode 为 FAIL/ERROR 类）时才判失败。
+    // v4.5.0：loanpromo 的 query 回包未签到时补发 signin.trigger（v3.3.28 反编译证实的真实两步逻辑）。
+    // 其余模块 follow 为空串。变量 res/B/H/memo 均在 callback 作用域内可用。
+    NSString *follow = @"";
+    if ([mid isEqualToString:@"loanpromo"]) {
+        follow = @"(function(){try{var sg=null;(function w(o,d){if(!o||typeof o!=='object'||d>6)return;"
+                  @"for(var k in o){if(k==='signed'||k==='todaySigned'||k==='signStatus'){sg=o[k];return;}"
+                  @"if(typeof o[k]==='object')w(o[k],d+1);}})(res,0);"
+                  @"if(sg===false||sg===0||sg==='false'){"
+                  @"B.call('rpc',{operationType:'com.alipay.loanpromoweb.promo.signin.trigger',showError:false,"
+                  @"showLoading:false,headers:H,requestData:[{}],appName:'loanpromoweb',getResponse:false},function(){});"
+                  @"memo=(memo?memo+' · ':'')+'已补发signin.trigger';}}catch(e){}})();";
+    }
     NSString *js = [NSString stringWithFormat:
-        @"(function(){try{var B=window.AlipayJSBridge;if(!B||!B.call){window.%@='NOBRIDGE';return;}var H={source:'chInfo_ch_appcenter__chsub_9patch','ags-source':'chInfo_ch_appcenter__chsub_9patch'};B.call('rpc',{operationType:'%@',showError:false,showLoading:false,headers:H,requestData:[%@],appName:'%@',getResponse:true},function(res){try{var ok=!!(res&&(res.success===true||res.resultCode==='SUCCESS'||(res.resData&&res.resData.success===true)));var memo=(res&&(res.memo||res.resultMemo||res.resultCode))||'';window.%@=JSON.stringify({ok:ok,memo:String(memo).slice(0,120)});}catch(e){window.%@='CBERR:'+(e&&e.message);}});window.%@='SENT';}catch(e){window.%@='ERR:'+(e&&e.message);}})()",
-        resultKey, op, req, appName, resultKey, resultKey, resultKey, resultKey];
+        @"(function(){try{var B=window.AlipayJSBridge;if(!B||!B.call){window.%@='NOBRIDGE';return;}"
+        @"var H={source:'chInfo_ch_appcenter__chsub_9patch','ags-source':'chInfo_ch_appcenter__chsub_9patch'};"
+        @"function _cnt(o){try{if(o==null)return 0;if(Array.isArray(o))return o.length;if(typeof o==='object')return Object.keys(o).length;return 0;}catch(e){return 0;}}"
+        @"function _bad(c){c=String(c||'');return c==='FAIL'||c==='FAILURE'||c==='ERROR'||c==='FAILED';}"
+        @"B.call('rpc',{operationType:'%@',showError:false,showLoading:false,headers:H,requestData:[%@],appName:'%@',getResponse:true},function(res){try{"
+        @"var ok=false,memo='';"
+        @"if(res!=null&&typeof res==='object'){"
+        @"if(res.success===true||String(res.resultCode||'')==='SUCCESS'){ok=true;}"
+        @"else if(res.success===false||_bad(res.resultCode)||_bad(res.resultStatus)){ok=false;}"
+        @"else{ok=_cnt(res)>0;}"
+        @"memo=(res.memo||res.resultMemo||res.resultCode||'')||'';"
+        @"}else if(typeof res==='string'&&res){ok=true;memo=String(res).slice(0,40);}"
+        @"%@"
+        @"window.%@=JSON.stringify({ok:ok,memo:String(memo).slice(0,120)});"
+        @"}catch(e){window.%@='CBERR:'+(e&&e.message);}});window.%@='SENT';}catch(e){window.%@='ERR:'+(e&&e.message);}})()",
+        resultKey, op, req, appName, follow, resultKey, resultKey, resultKey, resultKey];
 
     SEL evalSel = @selector(evaluateJavaScript:completionHandler:);
     id target = AFExtFindEvalTarget(bridge);
@@ -502,7 +564,7 @@ static id AFExtFindEvalTarget(id bridge) {
             broken ? @"/已熔断" : @""];
     }
     [s appendFormat:@"---- 汇总：有效 %ld / 无效 %ld / 待判定 %ld ----\n", (long)valid, (long)invalid, (long)pending];
-    [s appendString:@"判定依据：v4.4.0 起 JS 注入 AlipayJSBridge.call，回包走前端callback；每次发包后读取结果明确记为成功✓或失败✗。\n"];
+    [s appendString:@"判定依据：v4.5.0 起 JS 注入 AlipayJSBridge.call，回包走前端callback；业务型回包（含数据字段、无显式失败标志）记为成功✓，仅明确失败标志才记失败✗。\n"];
     [s appendString:@"处理方式：✅ 有效→保留；❌ 无效→到「扩展模块」面板关闭该项开关即可停发；⏳ 多跑几轮再定。\n"];
     [s appendString:@"==========================================\n"];
     return s;
@@ -529,6 +591,11 @@ static id AFExtFindEvalTarget(id bridge) {
         @"loanpromo":  @"消费金推广：拉取签到页并领取签到奖励",
         @"neverland":  @"保护地：拉取保护地基信息与巡护任务",
         @"orchard":    @"果园增强：拉取果园首页任务并领取",
+        // v4.5.0
+        @"orchardsign":  @"果园签到：每日果园签到（ANTFARM_ORCHARD_SIGN_V2）",
+        @"orchardfert":  @"果园领肥料包：查询并领取果园肥料包",
+        @"orcharddraw":  @"果园抽奖：领取果园抽奖/加倍机会",
+        @"memberforest": @"会员森林合种树：拉取合种树/区域树列表（查询类）",
     };
     return m[mid] ?: @"扩展模块";
 }
@@ -588,7 +655,7 @@ static id AFExtFindEvalTarget(id bridge) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"扩展模块（8 项）";
+    self.title = @"扩展模块（12 项）";
     self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
 
     UILabel *tip = [[UILabel alloc] init];
