@@ -1024,13 +1024,70 @@ static NSInteger reviveDailyCount(void) {
     return sharedLock;
 }
 
+// v4.7.7 日志分类聚合：任务流程的"过程态"静默，"结果态"归类计数后带进度提示。
+// 目的：精简杂乱的逐条刷屏，同时每条领奖都提示、能看清完成了什么任务、每类完成多少。
+- (NSString *)afClaimCategoryForStage:(NSString *)stage {
+    if ([stage hasPrefix:@"森林寻宝"]) return @"寻宝";
+    if ([stage hasPrefix:@"AI摸鱼"]) return @"摸鱼";
+    if ([stage hasPrefix:@"领奖励"] || [stage hasPrefix:@"领奖活力"]) return @"领奖";
+    if ([stage hasPrefix:@"芭芭农场"]) return @"农场";
+    if ([stage hasPrefix:@"蚂蚁庄园"]) return @"庄园";
+    return nil;
+}
+
 - (void)recordStage:(NSString *)stage {
     if (!stage.length) return;
     if ([stage hasPrefix:@"诊断 ·"]) {
         NSLog(@"[AntForestPort][Diag] %@", stage);
         return;
     }
-    NSString *cleanStage = stage;
+    NSString *out = stage;
+
+    // ① 过程态静默：正在完成/正在执行/浏览…完成/正在领取/正在兑换/签到尚未… 不写入日志
+    static NSArray *progressMarks = nil;
+    static dispatch_once_t progOnce;
+    dispatch_once(&progOnce, ^{
+        progressMarks = @[@"：正在完成", @"：正在执行“", @"：正在领取“", @"：正在兑换“",
+                          @"：浏览“", @"：本批次任务已执行完毕", @"：等待寻宝界面",
+                          @"签到尚未完成", @"签到尚未就绪"];
+    });
+    BOOL progress = NO;
+    for (NSString *mk in progressMarks) {
+        if ([stage rangeOfString:mk].location != NSNotFound) { progress = YES; break; }
+    }
+    // 「浏览…完成，正在提交领奖」这条单独识别（含"完成，正在提交领奖"）
+    if ([stage rangeOfString:@"完成，正在提交领奖"].location != NSNotFound) progress = YES;
+    if (progress) return;
+
+    // ② 主流程结果态：已领取"X"奖励 → 分类聚合 + 进度
+    if ([stage rangeOfString:@"：已领取“"].location != NSNotFound && [stage hasSuffix:@"奖励"]) {
+        NSString *cat = [self afClaimCategoryForStage:stage] ?: @"其他";
+        NSString *title = @"";
+        NSArray *parts = [stage componentsSeparatedByString:@"“"];
+        if (parts.count > 1) {
+            NSArray *q = [parts[1] componentsSeparatedByString:@"”"];
+            if (q.count > 0) title = q[0];
+        }
+        NSString *dayKey = [NSString stringWithFormat:@"afp_claimcat_%@_%@", cat, getCurrentDateString()];
+        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+        NSInteger n = [[d objectForKey:dayKey] integerValue] + 1;
+        [d setInteger:n forKey:dayKey];
+        out = [NSString stringWithFormat:@"✅ [%@·第%ld项] 已领取“%@”", cat, (long)n, title];
+    }
+
+    // ③ 扩展领奖日志统一归类：「✅ 公益捐赠成功·X」「✅ 果园领奖成功·X」「✅ 扩展领奖·X」
+    if ([stage hasPrefix:@"✅ 公益捐赠成功·"] || [stage hasPrefix:@"✅ 果园领奖成功·"] || [stage hasPrefix:@"✅ 扩展领奖·"]) {
+        NSString *body = stage;
+        NSArray *marks = @[@"✅ 公益捐赠成功·", @"✅ 果园领奖成功·", @"✅ 扩展领奖·"];
+        for (NSString *mk in marks) if ([body hasPrefix:mk]) { body = [body substringFromIndex:mk.length]; break; }
+        NSString *dayKey = [NSString stringWithFormat:@"afp_claimcat_扩展_%@", getCurrentDateString()];
+        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+        NSInteger n = [[d objectForKey:dayKey] integerValue] + 1;
+        [d setInteger:n forKey:dayKey];
+        out = [NSString stringWithFormat:@"✅ [扩展·第%ld项] %@", (long)n, body];
+    }
+
+    NSString *cleanStage = out;
     if ([cleanStage hasPrefix:@"收取 · "]) {
         cleanStage = [cleanStage substringFromIndex:@"收取 · ".length];
     } else if ([cleanStage hasPrefix:@"收取 ·"]) {
