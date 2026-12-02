@@ -1166,6 +1166,41 @@ static NSInteger afShieldSkipRoundCount = 0;  // v4.7.9：本轮保护罩跳过�
         return;  // 有类别→并入进度行；无类别→纯静默（"已全部领取完毕"无信息价值）
     }
 
+    // v4.7.13：农场/庄园/寻宝/领奖/摸鱼/保护地等"事件型"零散日志统一并入各自进度行。
+    // 这些是过程提示（已追加N项肥料、热气球INIT、小鸡状态、连续签到、本批次完毕、签到成功、已绑定Bridge 等），
+    // 没有"完成进度"价值却刷屏。命中特征→更新该类进度行"最近"并静默；不命中则照常输出。
+    NSString *eventCat = [self afClaimCategoryForStage:stage];
+    if (eventCat.length) {
+        static NSArray *eventMarks = nil;
+        static dispatch_once_t evtOnce;
+        dispatch_once(&evtOnce, ^{
+            eventMarks = @[@"已追加", @"肥料任务至执行队列", @"热气球", @"【INIT】",
+                          @"小鸡肥料状态", @"小鸡当前正在进食", @"小鸡投喂成功", @"成功领取饲料奖励",
+                          @"已拉出农场肥料", @"施肥次数已达上限", @"庄园小鸡生产的肥料",
+                          @"每日连续签到", @"探测到今日连续签到", @"能量签到成功", @"已绑定",
+                          @"本批次任务已执行完毕", @"今日已自动帮", @"已规划", @"候选好友",
+                          @"需手动交互完成", @"连续多次尝试未成功", @"当天拉黑", @"已自动跳过"];
+        });
+        BOOL isEvent = NO;
+        for (NSString *mk in eventMarks) {
+            if ([stage rangeOfString:mk].location != NSNotFound) { isEvent = YES; break; }
+        }
+        if (isEvent) {
+            NSInteger done = [[d objectForKey:[NSString stringWithFormat:@"afp_claimcat_%@_%@", eventCat, dayKey]] integerValue];
+            NSInteger total = [[d objectForKey:[NSString stringWithFormat:@"afp_total_%@_%@", eventCat, dayKey]] integerValue];
+            NSString *recent = [self afTaskNameFromStage:stage];
+            if (!recent.length) {
+                // 取冒号后的简要描述作为"最近"
+                NSRange colon = [stage rangeOfString:@"："];
+                recent = colon.location != NSNotFound ? [stage substringFromIndex:colon.location + 1] : stage;
+                if (recent.length > 18) recent = [recent substringToIndex:18];
+            }
+            NSString *body = [self afProgressLineBody:eventCat done:done total:total recent:recent];
+            [self afUpsertCategoryProgressLine:eventCat body:body];
+            return;
+        }
+    }
+
     // 进程内去重表：同一任务当天只记一条 ▸ 起点，跨天自动清空。
     static NSMutableSet *seenStarts = nil;
     static NSString *seenDay = nil;
@@ -2518,20 +2553,19 @@ static BOOL isSafeRewardTask(NSString *taskType, NSString *title) {
         return YES;
     }
     
-    // 拦截需在游戏内深度操作的非浏览类任务
-    if (([cleanTitle containsString:@"玩游戏得"] && ![cleanTitle containsString:@"机会"] && ![lowerType containsString:@"daoliu"] && ![lowerType containsString:@"draw"]) ||
-        [cleanTitle containsString:@"居民订单"] ||
+    // v4.7.13 放宽：进入新版保护地仍是明确无效任务，保留拦截。
+    if ([cleanTitle containsString:@"进入新版保护地"]) {
+        return NO;
+    }
+    // v4.7.13：其余"答题/清理垃圾/玩游戏得/连续签到/源星战域"等轻量任务放宽尝试——
+    // 这类多为"点一下跳转即完成"，服务端对 applyTask+finish+领奖 通用链路大概率接受。
+    // 之前是白名单硬拦导致一次 RPC 都没发过；现在放行走完整链路，成功与否以实机回包为准。
+    // 保留拦截：确实需要游戏内深度操作且无法靠跳转触发的少数玩法（保留防风控）。
+    if ([cleanTitle containsString:@"居民订单"] ||
         [cleanTitle containsString:@"升级建筑"] ||
-        [cleanTitle containsString:@"闯关"] ||
         [cleanTitle containsString:@"通过1关"] ||
         [cleanTitle containsString:@"梦幻经理人"] ||
-        [cleanTitle containsString:@"造化仙府"] ||
-        [cleanTitle containsString:@"源星战域"] ||
-        [cleanTitle containsString:@"花园小镇"] ||
-        [cleanTitle containsString:@"进入新版保护地"] ||
-        [cleanTitle containsString:@"连续"] ||
-        [cleanTitle containsString:@"垃圾"] ||
-        [cleanTitle containsString:@"帮好友清理"]) {
+        [cleanTitle containsString:@"造化仙府"]) {
         return NO;
     }
     return YES;
@@ -2550,34 +2584,29 @@ static BOOL isSafeOceanTask(NSString *taskType, NSString *title) {
     if ([lowerTitle containsString:@"进入新版保护地"]) {
         return NO;
     }
-    // 明确不支持 finishTask RPC 的答题、捡垃圾、连续签到与外部小程序小游戏
-    if ([lowerType containsString:@"dati"] || [lowerTitle containsString:@"答题"]) {
+    // v4.7.13：放宽海洋任务——"答题学知识/帮好友清理垃圾/玩游戏/连续签到"多是"点一下即完成"的轻量任务，
+    // 服务端对 applyTask+finish+领奖 这套通用链路大概率接受。之前是白名单硬拦导致一次 RPC 都没发过。
+    // 现在改为：先排除真正的金融高危，其余一律放行尝试；成功与否以实机回包为准，日志如实记录。
+    // 真正的金融高危（支付/购买/保险/借贷/开户等）仍需拦截——与 isSafeRewardTask 的 hasRealFinancialRisk 同口径。
+    NSString *cleanTitle = [lowerTitle stringByReplacingOccurrencesOfString:@"支付宝" withString:@""];
+    BOOL hasRealFinancialRisk = ([cleanTitle containsString:@"支付"] || [cleanTitle containsString:@"付款"] ||
+                                 [cleanTitle containsString:@"购买"] || [cleanTitle containsString:@"下单"] ||
+                                 [cleanTitle containsString:@"开户"] || [cleanTitle containsString:@"办卡"] ||
+                                 [cleanTitle containsString:@"借呗"] || [cleanTitle containsString:@"花呗"] ||
+                                 [cleanTitle containsString:@"信用卡"] || [cleanTitle containsString:@"理财"] ||
+                                 [cleanTitle containsString:@"基金"] || [cleanTitle containsString:@"充值"] ||
+                                 [cleanTitle containsString:@"缴费"] || [cleanTitle containsString:@"保险"] ||
+                                 [cleanTitle containsString:@"好医保"] || [cleanTitle containsString:@"荷包"]);
+    if (hasRealFinancialRisk) return NO;
+    // 高风险 taskType 关键词仍拦截
+    if ([lowerType containsString:@"haoyibao"] || [lowerType containsString:@"insure"] ||
+        [lowerType containsString:@"baoxian"] || [lowerType containsString:@"jiebei"] ||
+        [lowerType containsString:@"huabei"] || [lowerType containsString:@"hebao"] ||
+        [lowerType containsString:@"xiaohebao"]) {
         return NO;
     }
-    if ([lowerType containsString:@"rubbish"] || [lowerTitle containsString:@"垃圾"]) {
-        return NO;
-    }
-    if ([lowerType containsString:@"visisit"] || [lowerType containsString:@"consecutive"] || [lowerTitle containsString:@"连续"] || [lowerTitle containsString:@"3天"]) {
-        return NO;
-    }
-    if ([lowerType containsString:@"yxzy"] || [lowerTitle containsString:@"源星战域"]) {
-        return NO;
-    }
-    if ([lowerType containsString:@"hydrw"] || [lowerTitle containsString:@"玩一玩得拼图"] || [lowerTitle containsString:@"专区游戏"]) {
-        return NO;
-    }
-    
-    // 带有导流前缀 DAOLIU_ 的即便是游戏也是纯跳转/浏览安全任务（如 DAOLIU_SLJYG_DJW_GAME）
-    if ([lowerType hasPrefix:@"daoliu_"] || [lowerType containsString:@"daoliu"]) {
-        return YES;
-    }
-    
-    // 纯游戏类若无导流前缀则不支持 RPC
-    if ([lowerType containsString:@"game"] && ![lowerType containsString:@"daoliu"]) {
-        return NO;
-    }
-    
-    return isSafeRewardTask(taskType, title);
+    // 其余（答题/清理垃圾/游戏/连续/源星战域/专区游戏/导流）一律放行尝试
+    return YES;
 }
 
 static BOOL isSafeAIFishTask(NSString *taskType, NSString *title) {
@@ -4565,7 +4594,12 @@ static NSInteger extractTaskBrowseSeconds(NSDictionary *baseInfo, NSDictionary *
         } else if ([resCode isEqualToString:@"400000040"] || [resDesc containsString:@"不支持rpc调用"] || [resCode isEqualToString:@"400000001"] || [resDesc containsString:@"任务全局配置不存在"]) {
             BOOL isLegacyAntiepRpc = [opType hasPrefix:@"com.alipay.antiep."] && ![opType containsString:@"antieptask"];
             BOOL isDaoliuTaskKey = [resolvedKey.lowercaseString containsString:@"taobao"] || [resolvedKey.lowercaseString containsString:@"daoliu"] || [resolvedKey.lowercaseString containsString:@"tb_"] || [resolvedKey.lowercaseString containsString:@"uc"];
-            if (isLegacyAntiepRpc || isDaoliuTaskKey) {
+            // v4.7.13：放宽后的轻量任务（答题/清理垃圾/游戏/连续等），其 finishTask 对 OpenGreen 网关返回
+            // 400000040/"不支持rpc调用"属常见现象，但任务状态可能已 FINISHED、随后的 receiveTaskAward 仍能领奖。
+            // 这类回包一律不拉黑，让领奖链路继续，成功与否以 receive 回包为准。
+            BOOL isOpenGreenFinish = ([opType containsString:@"finishTaskopengreen"] || [opType containsString:@"antieptask.finishTask"]);
+            BOOL isReceiveOp = ([opType containsString:@"receiveTaskAward"] || [opType containsString:@"receive"]);
+            if (isLegacyAntiepRpc || isDaoliuTaskKey || isOpenGreenFinish || isReceiveOp) {
                 // 旧版 antiep RPC 对导流/浏览/淘宝类任务不支持直接调用属于正常回包，已被 OpenGreen 覆盖，严禁误将任务加入失败黑名单
                 return;
             }
