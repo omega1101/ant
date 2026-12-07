@@ -1,0 +1,108 @@
+name: Build AntForestPort dylib
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+env:
+  VERSION: v4.7.65
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Patch source (scope fix + aggregate launch + daily-done + bridge retry + water-pause-collect + pk-resume-fix + ocean-bridge-fallback + multi-account-isolation + ocean-two-dim + port-sesame-gr-6-modules + v4728-log-cleanup-tree-hangzhou + v4729-13-modules + v4730-rpc-probe + v4731-makesnack-supportagri + v4732-farm-bridge-gate-fix + v4733-log-merge + v4734-audit-optimize + v4735-rank-crossday-reset + v4736-init-crossday-clear-rank + v4737-rank-selfheal + v4738-gift-standalone + v4739-antfarm-4-activities + v4740-claim-by-module + v4741-claim-merge-pending-top + v4742-more-log-merge + v4743-home-overview-grouped-settings + v4744-farm-total-fix-eggsdonate-on + v4745-farm-total-dynamic-overview-pending-only + v4746-eggs-force-enable-dk-diagnostic + v4747-antirisk-home-warmup-switch-cooldown + v4748-ocean-total-dynamic-probe-silent + v4749-eggs-detect-diagnostic + v4750-revert-antirisk-ocean-converge-stop + v4751-skipped-counts-as-done + v4752-eggs-entry-bridge-diagnostic + v4753-unfinishable-tasks-count-as-done + v4754-eggs-success-memo-fix + v4755-eggs-log-simplify + v4756-progress-tail-converge + v4757-ocean-multi-manual-skip + v4758-ocean-farm-progress-settle + v4759-ocean-multi-skip-before-blacklist + v4760-blacklist-skip-ghost-fix + v4761-water-log-merge-progress + v4762-firstfail-count-skip + v4763-charity-result-log + v4764-eggs-rootfix-strict-success-beijing-dk + v4765-ocean-converge-observe-limit20)
+        shell: bash
+        run: |
+          python3 - "${{ env.VERSION }}" <<'PYEOF'
+          import sys, base64, gzip, json
+          PAYLOAD = open('af_payload_v47650.b64', encoding='utf-8').read().strip()
+          RULES = json.loads(gzip.decompress(base64.b64decode(PAYLOAD)).decode("utf-8"))
+          fail = []
+          for f, name, old, new in RULES:
+              try:
+                  txt = open(f, encoding="utf-8").read()
+              except Exception as e:
+                  fail.append(name + ": open fail " + str(e)); continue
+              if new in txt:
+                  print(name + ": already applied, skip"); continue
+              n = txt.count(old)
+              if n != 1:
+                  fail.append(name + ": anchor count=" + str(n) + " (need 1)"); continue
+              open(f, "w", encoding="utf-8").write(txt.replace(old, new, 1))
+              print(name + ": patched OK")
+          if fail:
+              for m in fail: print("::error::" + m)
+              sys.exit(1)
+          import re
+          version = sys.argv[1]
+          for path, pat, rep in [
+              ('Makefile', r'VERSION := v[0-9.]+', 'VERSION := ' + version),
+              ('PortEntry.m', r'\u5f53\u524d\u7248\u672c\uff1av[0-9.]+ \u6b63\u5f0f\u7248', '\u5f53\u524d\u7248\u672c\uff1a' + version + ' \u6b63\u5f0f\u7248'),
+          ]:
+              txt = open(path, encoding='utf-8').read()
+              new = re.sub(pat, rep, txt, count=1)
+              if new != txt:
+                  open(path, 'w', encoding='utf-8').write(new)
+                  print('auto-version ' + path + ' -> ' + version)
+              else:
+                  print('auto-version ' + path + ' already ' + version)
+          PYEOF
+
+      - name: Build dylib (arm64 + arm64e universal, fallback to arm64)
+        shell: bash
+        run: |
+          set -o pipefail
+          if make 2>&1 | tee build_make.log; then
+            echo "通用二进制编译成功 (arm64 + arm64e)"
+            ls -lh build/
+          else
+            echo "make 失败，回退到 arm64 单架构编译"
+            grep -E ": error:" build_make.log | head -8 | sed 's/^/::error::/' || true
+            rm -rf build && mkdir -p build
+            SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+            CLANG=$(xcrun --sdk iphoneos --find clang)
+            SRCS="PortEntry.m antforest/AntForestManager.m antforest/AntForestExtModules.m antforest/StepSimulator.m antforest/DebugTool/Tool.m antforest/DebugTool/UIView+Toast.m"
+            INC="-Iantforest -Iantforest/Headers/PSDJsBridge -Iantforest/Headers/PSDJsBridge/Protocol -Iantforest/DebugTool"
+            FW="-framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -framework WebKit"
+            $CLANG -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -dynamiclib $SRCS $INC $FW -o build/AntForestPort-${VERSION}.dylib
+            $CLANG -target arm64-apple-ios14.0 -isysroot "$SDK" -fobjc-arc -dynamiclib $SRCS $INC $FW -o build/AntForestPort-${VERSION}-iOS14.dylib
+            ls -lh build/
+          fi
+
+      - name: Run regression tests (9 checks)
+        shell: bash
+        run: make test
+
+      - name: Upload dylib
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AntForestPort-${{ env.VERSION }}-dylibs
+          path: build/AntForestPort-*.dylib
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish dylib to dist branch (direct download)
+        if: success()
+        shell: bash
+        run: |
+          set -e
+          git config user.name "antforest-ci"
+          git config user.email "antforest-ci@users.noreply.github.com"
+          mkdir -p /tmp/afdist
+          cp build/AntForestPort-*.dylib /tmp/afdist/
+          git checkout --orphan dist 2>/dev/null || git checkout -B dist
+          git rm -rf . -q 2>/dev/null || true
+          cp /tmp/afdist/*.dylib ./
+          echo "AntForestPort ${{ env.VERSION }} - $(date '+%Y-%m-%d %H:%M:%S')" > DOWNLOAD.txt
+          git add -A
+          git commit -m "ci: publish dylibs ${{ env.VERSION }}" -q
+          git push -f origin HEAD:dist
+          echo "已发布到 dist 分支"
