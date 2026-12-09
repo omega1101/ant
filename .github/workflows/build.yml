@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  VERSION: v4.8.61
+  VERSION: v4.8.62
 
 jobs:
   build:
@@ -22,7 +22,7 @@ jobs:
         run: |
           python3 - "${{ env.VERSION }}" <<'PYEOF'
           import sys, base64, gzip, json
-          PAYLOAD = open('af_payload_v48610.b64', encoding='utf-8').read().strip()
+          PAYLOAD = open('af_payload_v48620.b64', encoding='utf-8').read().strip()
           RULES = json.loads(gzip.decompress(base64.b64decode(PAYLOAD)).decode("utf-8"))
           fail = []
           for f, name, old, new in RULES:
