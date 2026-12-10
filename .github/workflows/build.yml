@@ -2,11 +2,11 @@ name: Build AntForestPort dylib
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, share ]
   workflow_dispatch:
 
 env:
-  VERSION: v5.0.7
+  VERSION: v5.0.7-share
 
 jobs:
   build:
@@ -22,7 +22,7 @@ jobs:
         run: |
           python3 - "${{ env.VERSION }}" <<'PYEOF'
           import sys, base64, gzip, json
-          PAYLOAD = open('af_payload_v50700.b64', encoding='utf-8').read().strip()
+          PAYLOAD = open('af_payload_v50700share.b64', encoding='utf-8').read().strip()
           RULES = json.loads(gzip.decompress(base64.b64decode(PAYLOAD)).decode("utf-8"))
           fail = []
           for f, name, old, new in RULES:
@@ -98,11 +98,11 @@ jobs:
           git config user.email "antforest-ci@users.noreply.github.com"
           mkdir -p /tmp/afdist
           cp build/AntForestPort-*.dylib /tmp/afdist/
-          git checkout --orphan dist 2>/dev/null || git checkout -B dist
+          git checkout --orphan dist-share 2>/dev/null || git checkout -B dist-share
           git rm -rf . -q 2>/dev/null || true
           cp /tmp/afdist/*.dylib ./
           echo "AntForestPort ${{ env.VERSION }} - $(date '+%Y-%m-%d %H:%M:%S')" > DOWNLOAD.txt
           git add -A
-          git commit -m "ci: publish dylibs ${{ env.VERSION }}" -q
-          git push -f origin HEAD:dist
-          echo "已发布到 dist 分支"
+          git commit -m "ci: publish share dylibs ${{ env.VERSION }}" -q
+          git push -f origin HEAD:dist-share
+          echo "已发布到 dist-share 分支(分享版,不影响主线 dist)"
