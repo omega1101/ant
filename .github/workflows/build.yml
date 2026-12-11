@@ -30,13 +30,23 @@ jobs:
                   txt = open(f, encoding="utf-8").read()
               except Exception as e:
                   fail.append(name + ": open fail " + str(e)); continue
-              if new in txt:
-                  print(name + ": already applied, skip"); continue
-              n = txt.count(old)
-              if n != 1:
-                  fail.append(name + ": anchor count=" + str(n) + " (need 1)"); continue
-              open(f, "w", encoding="utf-8").write(txt.replace(old, new, 1))
-              print(name + ": patched OK")
+              if new == '':
+                  # 删除规则: 必须按 old 是否仍存在判断幂等(原 'new in txt' 对空串恒真, 导致删除从未生效)
+                  if old not in txt:
+                      print(name + ": already applied (deleted), skip"); continue
+                  n = txt.count(old)
+                  if n != 1:
+                      fail.append(name + ": anchor count=" + str(n) + " (need 1)"); continue
+                  open(f, "w", encoding="utf-8").write(txt.replace(old, '', 1))
+                  print(name + ": patched OK (delete)")
+              else:
+                  if new in txt:
+                      print(name + ": already applied, skip"); continue
+                  n = txt.count(old)
+                  if n != 1:
+                      fail.append(name + ": anchor count=" + str(n) + " (need 1)"); continue
+                  open(f, "w", encoding="utf-8").write(txt.replace(old, new, 1))
+                  print(name + ": patched OK")
           if fail:
               for m in fail: print("::error::" + m)
               sys.exit(1)
