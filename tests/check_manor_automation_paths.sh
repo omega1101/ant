@@ -58,6 +58,20 @@ grep -Fq 'TRIGGER' "$source_file"
 grep -Fq 'taskDelayIndex' "$source_file"
 grep -Fq 'lastKnownUserId' "$source_file"
 
+# v5.1.17: 小鸡睡觉/起床（默认关，端点取自安卓 Sesame-M）
+echo "[2.5/4] Checking v5.1.17 chicken sleep module..."
+grep -Fq 'afChickenSleep517' "$source_file"
+grep -Fq 'com.alipay.antfarm.sleep' "$source_file"
+grep -Fq 'com.alipay.antfarm.wakeUp' "$source_file"
+grep -Fq 'com.alipay.antfarm.queryLoveCabin' "$source_file"
+grep -Fq 'ChickFamily' "$source_file"
+grep -Fq 'aixinxiaowutojiating' "$source_file"
+grep -Fq 'enabledForModule:@"chickensleep"' "$source_file"
+ext_file="$(dirname "$0")/../antforest/AntForestExtModules.m"
+grep -Fq '"chickensleep"' "$ext_file"
+grep -Fq '小鸡睡觉·起床' "$ext_file"
+grep -Fq 'if ([moduleId isEqualToString:@"chickensleep"]) return NO;' "$ext_file"
+
 echo "[3/4] Checking PortEntry.m UI & Hook integration..."
 grep -Fq 'toggleAutoManor:' "$entry_file"
 grep -Fq '蚂蚁庄园' "$entry_file"
@@ -67,6 +81,16 @@ grep -Fq 'manager.manorBridge = self;' "$entry_file"
 grep -Fq 'checkAndRunManorAutomations' "$entry_file"
 grep -Fq 'handleManorResponse:' "$entry_file"
 grep -Fq 'ManorProbe-RPC-REQ' "$entry_file"
+
+# v5.1.17: 探针修复——原生 callRPC 发包也纳入抓包（去 #if 编译禁用 + 运行时开关记录）
+echo "[3.5/4] Checking v5.1.17 native RPC probe fix..."
+grep -Fq 'callRPC:completeBlock:' "$entry_file"
+grep -Fq '🎯[抓包·原生]' "$entry_file"
+grep -Fq 'enableRPCProbe && str.length' "$entry_file"
+if grep -q '^#if !ENABLE_PROBE_LOGS' "$entry_file"; then
+  echo "❌ native RPC hook still compiled out" >&2
+  exit 1
+fi
 
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
