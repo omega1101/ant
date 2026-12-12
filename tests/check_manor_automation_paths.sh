@@ -58,19 +58,24 @@ grep -Fq 'TRIGGER' "$source_file"
 grep -Fq 'taskDelayIndex' "$source_file"
 grep -Fq 'lastKnownUserId' "$source_file"
 
-# v5.1.17: 小鸡睡觉/起床（默认关，端点取自安卓 Sesame-M）
-echo "[2.5/4] Checking v5.1.17 chicken sleep module..."
-grep -Fq 'afChickenSleep517' "$source_file"
+# v5.1.18: 小鸡睡觉（只睡不起/统一回包触发/20点后，端点取自安卓 Sesame-M）
+echo "[2.5/4] Checking v5.1.18 chicken sleep module (sleep-only, unified route, 20:00+)..."
+grep -Fq 'afTryChickenSleep518WithRaw' "$source_file"
 grep -Fq 'com.alipay.antfarm.sleep' "$source_file"
-grep -Fq 'com.alipay.antfarm.wakeUp' "$source_file"
 grep -Fq 'com.alipay.antfarm.queryLoveCabin' "$source_file"
 grep -Fq 'ChickFamily' "$source_file"
-grep -Fq 'aixinxiaowutojiating' "$source_file"
+grep -Fq 'hm518 < 20 * 60' "$source_file"
+grep -Fq 'afChickenSleep518_' "$source_file"
 grep -Fq 'enabledForModule:@"chickensleep"' "$source_file"
+if grep -q 'com.alipay.antfarm.wakeUp' "$source_file"; then
+  echo "FAIL: v5.1.18 只睡不起, wakeUp 应已移除"; exit 1
+fi
 ext_file="$(dirname "$0")/../antforest/AntForestExtModules.m"
 grep -Fq '"chickensleep"' "$ext_file"
-grep -Fq '小鸡睡觉·起床' "$ext_file"
+grep -Fq '小鸡睡觉' "$ext_file"
+grep -Fq '只睡不起' "$ext_file"
 grep -Fq 'if ([moduleId isEqualToString:@"chickensleep"]) return NO;' "$ext_file"
+grep -Fq '[manager afTryChickenSleep518WithRaw:' "$entry_file"
 
 echo "[3/4] Checking PortEntry.m UI & Hook integration..."
 grep -Fq 'toggleAutoManor:' "$entry_file"
