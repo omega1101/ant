@@ -58,23 +58,33 @@ grep -Fq 'TRIGGER' "$source_file"
 grep -Fq 'taskDelayIndex' "$source_file"
 grep -Fq 'lastKnownUserId' "$source_file"
 
-# v5.1.18: 小鸡睡觉（只睡不起/统一回包触发/20点后，端点取自安卓 Sesame-M）
-echo "[2.5/4] Checking v5.1.18 chicken sleep module (sleep-only, unified route, 20:00+)..."
+# v5.1.19: 小鸡睡觉（只睡不起/统一回包触发/20:00~次日07:59，端点取自安卓 Sesame-M）
+echo "[2.5/4] Checking v5.1.19 chicken sleep (sleep-only, unified route, 20:00~next 07:59)..."
 grep -Fq 'afTryChickenSleep518WithRaw' "$source_file"
 grep -Fq 'com.alipay.antfarm.sleep' "$source_file"
 grep -Fq 'com.alipay.antfarm.queryLoveCabin' "$source_file"
 grep -Fq 'ChickFamily' "$source_file"
-grep -Fq 'hm518 < 20 * 60' "$source_file"
+grep -Fq 'hm518 < 20 * 60 && hm518 >= 8 * 60' "$source_file"
 grep -Fq 'afChickenSleep518_' "$source_file"
 grep -Fq 'enabledForModule:@"chickensleep"' "$source_file"
 if grep -q 'com.alipay.antfarm.wakeUp' "$source_file"; then
-  echo "FAIL: v5.1.18 只睡不起, wakeUp 应已移除"; exit 1
+  echo "FAIL: v5.1.19 只睡不起, wakeUp 应已移除"; exit 1
+fi
+# v5.1.19: 浇水与其他任务并行——让位机制必须全部清除
+if grep -q 'afWaterSkippedTasks' "$source_file"; then
+  echo "FAIL: v5.1.19 浇水让位标志应已移除"; exit 1
+fi
+if grep -q '浇水让位' "$source_file"; then
+  echo "FAIL: v5.1.19 浇水让位文案应已移除"; exit 1
 fi
 ext_file="$(dirname "$0")/../antforest/AntForestExtModules.m"
 grep -Fq '"chickensleep"' "$ext_file"
 grep -Fq '小鸡睡觉' "$ext_file"
 grep -Fq '只睡不起' "$ext_file"
 grep -Fq 'if ([moduleId isEqualToString:@"chickensleep"]) return NO;' "$ext_file"
+if grep -Fq '[m afIsWaterRunning]' "$ext_file"; then
+  echo "FAIL: v5.1.19 扩展模块浇水让位应已移除"; exit 1
+fi
 grep -Fq '[manager afTryChickenSleep518WithRaw:' "$entry_file"
 
 echo "[3/4] Checking PortEntry.m UI & Hook integration..."
