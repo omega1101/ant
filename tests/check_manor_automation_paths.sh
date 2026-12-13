@@ -167,6 +167,30 @@ if grep -Fq '小鸡睡觉🛌%@", familyNow523' "$source_file"; then
   echo "FAIL: v5.1.24 仍在发送后无条件报已睡(假成功)"; exit 1
 fi
 
+# v5.1.25: 睡觉当日锁按模式(允许个人小屋->家庭别墅升级) + gid 递归 + 回包驱动补发; 阅读取消"未绑定即return"
+echo "[2.97/4] Checking v5.1.25 sleep upgrade + reading no-return..."
+grep -Fq 'static NSString *afFindStr525(id o, NSString *key, NSInteger depth) {' "$source_file"
+grep -Fq 'BOOL upgradeFamily525 = NO;' "$source_file"
+grep -Fq 'afSleepUpgrade525_' "$source_file"
+grep -Fq '小鸡睡觉：已在爱心小屋睡过 → 本次尝试升级到家庭别墅（今日一次）' "$source_file"
+grep -Fq 'if (!upgradeFamily525 && [cd522 isEqualToString:getCurrentDateString()]' "$source_file"
+grep -Fq '小鸡睡觉：无法升级家庭别墅（queryLoveCabin 未返回 groupId，账号可能不在亲密家庭）' "$source_file"
+grep -Fq 'NSString *gid522 = afFindStr525(d522, @"groupId", 0);' "$source_file"
+grep -Fq '小鸡睡觉：拿到亲密家庭 groupId，已补发家庭别墅睡眠' "$source_file"
+grep -Fq 'forKey:@"afSleepModeDay525"' "$source_file"
+if grep -Fq 'if ([NSUserDefaults.standardUserDefaults boolForKey:dk518]) return;' "$source_file"; then
+  echo "FAIL: v5.1.25 当日锁仍在入口无条件 return"; exit 1
+fi
+grep -Fq 'bridge = mR525.jsBridge ?: mR525.rewardTaskBridge;' "$ext522"
+grep -Fq '阅读森林：未取到读书容器，先用森林首页桥试跑' "$ext522"
+grep -Fq '阅读:任务中心无任务[' "$ext522"
+grep -Fq '阅读:首页无bookId[' "$ext522"
+if grep -Fq '阅读森林：未绑定读书容器（请在支付宝打开一次「阅读森林」，之后自动跑）' "$ext522"; then
+  echo "FAIL: v5.1.25 阅读仍被未绑定 return 挡住"; exit 1
+fi
+grep -Fq '[text containsString:@"bookpromo"]' "$entry_file"
+grep -Fq '[text containsString:@"reader"]' "$entry_file"
+
 echo "[3/4] Checking PortEntry.m UI & Hook integration..."
 grep -Fq 'toggleAutoManor:' "$entry_file"
 grep -Fq '蚂蚁庄园' "$entry_file"
