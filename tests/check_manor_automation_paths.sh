@@ -110,6 +110,25 @@ grep -Fq '庄园后台RPC 看门狗: 上一轮已占位' "$source_file"
 grep -Fq 'sManorBg510StartTime521 = now;' "$source_file"
 grep -Fq '庄园后台RPC 收尾: 占位 %.1fs, 已释放' "$source_file"
 
+# v5.1.22: 小鸡睡觉独立tick/门槛留痕/家庭信息缓存/回包解析 + 阅读多轮读时长
+echo "[2.8/4] Checking v5.1.22 chicken-sleep tick/logs + reading multi-round..."
+ext522="$(dirname "$0")/../antforest/AntForestExtModules.m"
+grep -Fq 'static void afSleepSkip522(NSString *why)' "$source_file"
+grep -Fq 'afSleepSkip522(@"小鸡睡觉模块未启用")' "$source_file"
+grep -Fq 'afSleepSkip522(@"无JS Bridge（未进森林/庄园页）")' "$source_file"
+grep -Fq 'afChickenSleepTick522' "$source_file"
+grep -Fq '[self afChickenSleepTick522];' "$source_file"
+grep -Fq 'afCacheChickenSleepInfo522' "$source_file"
+grep -Fq 'afHandleChickenSleepResult522' "$source_file"
+grep -Fq 'afLoveCanSleep522' "$source_file"
+grep -Fq 'rpc_manor_sleepq518_' "$entry_file"
+grep -Fq 'rpc_manor_sleepdo518_' "$entry_file"
+grep -Fq 'RD.ch>=8' "$ext522"
+grep -Fq "memo:'阅读:首页无bookId'" "$ext522"
+if grep -q 'com.alipay.antfarm.wakeUp' "$source_file" "$entry_file"; then
+  echo "FAIL: v5.1.22 只睡不起, wakeUp 不应出现"; exit 1
+fi
+
 echo "[3/4] Checking PortEntry.m UI & Hook integration..."
 grep -Fq 'toggleAutoManor:' "$entry_file"
 grep -Fq '蚂蚁庄园' "$entry_file"
