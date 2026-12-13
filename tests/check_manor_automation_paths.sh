@@ -123,8 +123,26 @@ grep -Fq 'afHandleChickenSleepResult522' "$source_file"
 grep -Fq 'afLoveCanSleep522' "$source_file"
 grep -Fq 'rpc_manor_sleepq518_' "$entry_file"
 grep -Fq 'rpc_manor_sleepdo518_' "$entry_file"
-grep -Fq 'RD.ch>=8' "$ext522"
-grep -Fq "memo:'阅读:首页无bookId'" "$ext522"
+grep -Fq '阅读:首页无bookId' "$ext522"
+
+# v5.1.23: 睡觉家庭别墅优先/失败回退 + 领奖真实性(okr收紧/奖励明细/本轮汇总) + 阅读17轮预推
+echo "[2.9/4] Checking v5.1.23 family-first sleep + strict claim + reading 17-round..."
+grep -Fq 'BOOL family518 = (gid518.length > 0) || [space518 isEqualToString:@"ChickFamily"];' "$source_file"
+grep -Fq 'BOOL familyNow523 = (gidNow523.length > 0);' "$source_file"
+grep -Fq 'afSleepLastMode523' "$source_file"
+grep -Fq 'afChickenSleepFallbackPersonal523' "$source_file"
+grep -Fq 'familyNow523 ? @"·亲密家庭" : @"·个人小屋"' "$source_file"
+grep -Fq 'function pick(r)' "$ext522"
+grep -Fq "got:GOT.join(" "$ext522"
+grep -Fq 'got523 = jo[@"got"]' "$ext522"
+grep -Fq '已领取奖励%@' "$ext522"
+grep -Fq 'afExtWaveSummary523' "$ext522"
+grep -Fq '📋 扩展本轮：领到 %ld 项' "$ext522"
+grep -Fq 'for(var k=0;k<17;k++)' "$ext522"
+grep -Fq 'GAP=400;' "$ext522"
+if grep -q 'return Object.keys(x).length>0;' "$ext522"; then
+  echo "FAIL: v5.1.23 okr 仍把任意非空回包当成功"; exit 1
+fi
 if grep -q 'com.alipay.antfarm.wakeUp' "$source_file" "$entry_file"; then
   echo "FAIL: v5.1.22 只睡不起, wakeUp 不应出现"; exit 1
 fi
