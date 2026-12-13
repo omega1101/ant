@@ -258,6 +258,26 @@ if grep -Fq '阅读森林：未绑定读书容器（请在支付宝打开一次'
   echo "FAIL: v5.1.28 阅读仍依赖旧容器判定"; exit 1
 fi
 
+# v5.1.29: 阅读改 webview 直连(不依赖 PSDJsBridge) + token 复用 + 拉起小程序; 捐蛋二次核验
+echo "[3.95/4] Checking v5.1.29 reading webview-direct + donate verify..."
+grep -Fq '+ (void)afBookStartWithWebView:(id)webView url:(NSString *)url;' "$(dirname "$0")/../antforest/AntForestExtModules.h"
+grep -Fq 'AFBookReadStartWeb529' "$ext522"
+grep -Fq 'sAFBookWebView529' "$ext522"
+grep -Fq '已拿到阅读页 webview' "$ext522"
+grep -Fq '取 authCode 失败（已试 %ld 次）' "$ext522"
+grep -Fq '复用缓存 token 直接开读' "$ext522"
+grep -Fq 'alipays://platformapi/startapp?appId=%@' "$ext522"
+grep -Fq '捐蛋成功·已核实 ' "$ext522"
+grep -Fq '捐蛋回包ok但未核实' "$ext522"
+grep -Fq 'id afWv529 = findWebViewInController(self);' "$entry_file"
+grep -Fq '[AntForestExtModules afBookStartWithWebView:afWv529 url:' "$entry_file"
+if grep -Fq "memo:'捐蛋成功·'+dstr" "$ext522"; then
+  echo "FAIL: v5.1.29 捐蛋仍只看回包就认成功"; exit 1
+fi
+if [ "$(grep -Fc 'AFBookScheduled529();' "$ext522")" -lt 2 ]; then
+  echo "FAIL: v5.1.29 阅读缺少容器无关早退"; exit 1
+fi
+
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*-iOS14.dylib 2>/dev/null)"
