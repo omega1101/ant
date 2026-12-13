@@ -191,6 +191,20 @@ fi
 grep -Fq '[text containsString:@"bookpromo"]' "$entry_file"
 grep -Fq '[text containsString:@"reader"]' "$entry_file"
 
+# v5.1.26: 家庭 ID 改由 enterFamily/queryFamilyInfo 获取(用户"实际在家庭但日志说不在")
+echo "[2.99/4] Checking v5.1.26 family-id source..."
+grep -Fq 'com.alipay.antfarm.enterFamily' "$source_file"
+grep -Fq 'com.alipay.antfarm.queryFamilyInfo' "$source_file"
+grep -Fq 'rpc_manor_fam526_' "$source_file"
+grep -Fq '(int64_t)(2.8 * NSEC_PER_SEC)' "$source_file"
+grep -Fq 'afLoveGidSrc526' "$source_file"
+grep -Fq 'afSleepDiag526_' "$source_file"
+grep -Fq 'afSleepUpgrade526_' "$source_file"
+grep -Fq 'afSleepPersonalHint526_' "$source_file"
+grep -Fq '[afManorBgResp517 containsString:@"rpc_manor_fam526_"]' "$entry_file"
+grep -Fq '[afManorBgOp517 containsString:@"enterFamily"]' "$entry_file"
+grep -Fq '[afManorBgOp517 containsString:@"queryFamilyInfo"]' "$entry_file"
+
 echo "[3/4] Checking PortEntry.m UI & Hook integration..."
 grep -Fq 'toggleAutoManor:' "$entry_file"
 grep -Fq '蚂蚁庄园' "$entry_file"
