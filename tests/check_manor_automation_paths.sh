@@ -87,6 +87,18 @@ if grep -Fq '[m afIsWaterRunning]' "$ext_file"; then
 fi
 grep -Fq '[manager afTryChickenSleep518WithRaw:' "$entry_file"
 
+# v5.1.20 方案A: 领奖统一链——错峰槽位0 不再单独拉起领奖, 三条保留链必须都在
+echo "[2.6/4] Checking v5.1.20 reward-pull handover (slot0 removed, 3 chains kept)..."
+grep -Fq '领奖活力已移交 切前台入口 + 串行覆盖调度' "$source_file"
+grep -Fq '[afm queryVitalityTaskListWithForce:YES];' "$source_file"
+grep -Fq '[steps5114 addObject:^{ [self queryVitalityTaskListWithForce:YES]; }];' "$source_file"
+grep -Fq 'claimVitalityStageAwardsIfNeeded]; }];' "$source_file"
+grep -Fq '[weakSelf queryLeyuanDailyTaskList];' "$source_file"
+grep -Fq '[weakSelf gtQueryGameTreasureChance];' "$source_file"
+if grep -Fq 'if (weakSelf.enableAutoRewardTasks && !isSceneDoneToday(@"VITALITY"))' "$source_file"; then
+  echo "FAIL: v5.1.20 错峰槽位0 领奖拉起应已移除"; exit 1
+fi
+
 echo "[3/4] Checking PortEntry.m UI & Hook integration..."
 grep -Fq 'toggleAutoManor:' "$entry_file"
 grep -Fq '蚂蚁庄园' "$entry_file"
