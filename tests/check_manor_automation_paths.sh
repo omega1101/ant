@@ -239,6 +239,25 @@ if grep -q '^#if !ENABLE_PROBE_LOGS' "$entry_file"; then
   exit 1
 fi
 
+# v5.1.28: 无纸化阅读改原生直连小程序网关（AntForest-Ran v4.2.1 / Sesame-F 协议）
+echo "[3.9/4] Checking v5.1.28 native book reading..."
+grep -Fq 'kAFBookHost528  = @"https://m.zhangwenwh.com/api"' "$ext522"
+grep -Fq 'kAFBookAppId528 = @"2021003114652763"' "$ext522"
+grep -Fq '/authorization' "$ext522"
+grep -Fq '/user/updateWel' "$ext522"
+grep -Fq '/user/forestPro' "$ext522"
+grep -Fq '/book/chapter' "$ext522"
+grep -Fq 'x-mass-tappid' "$ext522"
+grep -Fq 'AFBookReadStart528(bridge, url);' "$ext522"
+grep -Fq "AlipayJSBridge.call('getAuthCode'" "$ext522"
+grep -Fq 'body[@"time"] = @(sec);' "$ext522"
+grep -Fq '今日已满额 %ld/%ldg' "$ext522"
+grep -Fq '[text containsString:@"2021003114652763"]' "$entry_file"
+grep -Fq '[text containsString:@"zhangwenwh"]' "$entry_file"
+if grep -Fq '阅读森林：未绑定读书容器（请在支付宝打开一次' "$ext522"; then
+  echo "FAIL: v5.1.28 阅读仍依赖旧容器判定"; exit 1
+fi
+
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*-iOS14.dylib 2>/dev/null)"
