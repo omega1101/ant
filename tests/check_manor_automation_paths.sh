@@ -81,7 +81,11 @@ ext_file="$(dirname "$0")/../antforest/AntForestExtModules.m"
 grep -Fq '"chickensleep"' "$ext_file"
 grep -Fq '小鸡睡觉' "$ext_file"
 grep -Fq '只睡不起' "$ext_file"
-grep -Fq 'if ([moduleId isEqualToString:@"chickensleep"]) return NO;' "$ext_file"
+# v5.1.30: 小鸡睡觉默认为开(原 v5.1.19 断言默认关已反转)
+grep -Fq 'return YES; // v5.1.30: 其余(含 chickensleep)默认开启' "$ext_file"
+if grep -Fq 'if ([moduleId isEqualToString:@"chickensleep"]) return NO;' "$ext_file"; then
+  echo "FAIL: v5.1.30 chickensleep 仍默认关"; exit 1
+fi
 if grep -Fq '[m afIsWaterRunning]' "$ext_file"; then
   echo "FAIL: v5.1.19 扩展模块浇水让位应已移除"; exit 1
 fi
@@ -277,6 +281,17 @@ fi
 if [ "$(grep -Fc 'AFBookScheduled529();' "$ext522")" -lt 2 ]; then
   echo "FAIL: v5.1.29 阅读缺少容器无关早退"; exit 1
 fi
+
+# v5.1.30: 睡觉模块默认开+迁移+跳过可见; 阅读定时兜底真正接入脉冲
+echo "[3.97/4] Checking v5.1.30 sleep-default-on + reading-scheduled..."
+grep -Fq 'afext_mig_chickensleep_5130' "$ext522"
+grep -Fq 'return YES; // v5.1.30: 其余(含 chickensleep)默认开启' "$ext522"
+if grep -Fq 'if ([moduleId isEqualToString:@"chickensleep"]) return NO;' "$ext522"; then
+  echo "FAIL: v5.1.30 小鸡睡觉仍默认关"; exit 1
+fi
+grep -Fq '🐣 小鸡睡觉：跳过（%@）' "$source_file"
+grep -Fq '[AntForestExtModules afBookScheduled529];' "$source_file"
+grep -Fq '当前版本：v5.1.30 正式版' "$entry_file"
 
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
