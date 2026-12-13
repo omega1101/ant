@@ -290,8 +290,12 @@ if grep -Fq 'if ([moduleId isEqualToString:@"chickensleep"]) return NO;' "$ext52
   echo "FAIL: v5.1.30 小鸡睡觉仍默认关"; exit 1
 fi
 grep -Fq '🐣 小鸡睡觉：跳过（%@）' "$source_file"
-grep -Fq '[AntForestExtModules afBookScheduled529];' "$source_file"
-grep -Fq '当前版本：v5.1.30 正式版' "$entry_file"
+# v5.1.31: 移除崩溃类方法调用(01:12 真机 SIGABRT), 断言其消失
+if grep -Fq '[AntForestExtModules afBookScheduled529];' "$source_file"; then
+  echo "FAIL: v5.1.31 崩溃调用未移除"; exit 1
+fi
+grep -Fq 'v5.1.31: 移除 v5.1.30 在此新增的' "$source_file"
+grep -Fq '当前版本：v5.1.31 正式版' "$entry_file"
 
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
