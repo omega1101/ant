@@ -99,6 +99,17 @@ if grep -Fq 'if (weakSelf.enableAutoRewardTasks && !isSceneDoneToday(@"VITALITY"
   echo "FAIL: v5.1.20 错峰槽位0 领奖拉起应已移除"; exit 1
 fi
 
+echo "[2.7/4] Checking v5.1.21 ocean claim-first + manor bg watchdog..."
+grep -Fq 'BOOL afClaimableFirst521 =' "$source_file"
+grep -Fq 'if (afOcnManualWord && !afClaimableFirst521) {' "$source_file"
+grep -Fq 'BOOL canClaim = afClaimableFirst521;' "$source_file"
+grep -Fq '🌊 [海洋任务·领奖]' "$source_file"
+grep -Fq '🌊 [海洋任务·待交互]' "$source_file"
+grep -Fq 'static NSTimeInterval sManorBg510StartTime521 = 0;' "$source_file"
+grep -Fq '庄园后台RPC 看门狗: 上一轮已占位' "$source_file"
+grep -Fq 'sManorBg510StartTime521 = now;' "$source_file"
+grep -Fq '庄园后台RPC 收尾: 占位 %.1fs, 已释放' "$source_file"
+
 echo "[3/4] Checking PortEntry.m UI & Hook integration..."
 grep -Fq 'toggleAutoManor:' "$entry_file"
 grep -Fq '蚂蚁庄园' "$entry_file"
