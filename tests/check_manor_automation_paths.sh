@@ -113,6 +113,7 @@ grep -Fq '庄园后台RPC 收尾: 占位 %.1fs, 已释放' "$source_file"
 # v5.1.22: 小鸡睡觉独立tick/门槛留痕/家庭信息缓存/回包解析 + 阅读多轮读时长
 echo "[2.8/4] Checking v5.1.22 chicken-sleep tick/logs + reading multi-round..."
 ext522="$(dirname "$0")/../antforest/AntForestExtModules.m"
+ext_hdr522="$(dirname "$0")/../antforest/AntForestExtModules.h"
 grep -Fq 'static void afSleepSkip522(NSString *why)' "$source_file"
 grep -Fq 'afSleepSkip522(@"小鸡睡觉模块未启用")' "$source_file"
 grep -Fq 'afSleepSkip522(@"无JS Bridge（未进森林/庄园页）")' "$source_file"
@@ -131,7 +132,7 @@ grep -Fq 'BOOL family518 = (gid518.length > 0) || [space518 isEqualToString:@"Ch
 grep -Fq 'BOOL familyNow523 = (gidNow523.length > 0);' "$source_file"
 grep -Fq 'afSleepLastMode523' "$source_file"
 grep -Fq 'afChickenSleepFallbackPersonal523' "$source_file"
-grep -Fq 'familyNow523 ? @"·亲密家庭" : @"·个人小屋"' "$source_file"
+grep -Fq 'afMode524' "$source_file"
 grep -Fq 'function pick(r)' "$ext522"
 grep -Fq "got:GOT.join(" "$ext522"
 grep -Fq 'got523 = jo[@"got"]' "$ext522"
@@ -145,6 +146,25 @@ if grep -q 'return Object.keys(x).length>0;' "$ext522"; then
 fi
 if grep -q 'com.alipay.antfarm.wakeUp' "$source_file" "$entry_file"; then
   echo "FAIL: v5.1.22 只睡不起, wakeUp 不应出现"; exit 1
+fi
+
+# v5.1.24: 睡觉桥存活校验/url与桥配对/4s回包确认(不假成功) + 阅读绑定 antbook 专属容器
+echo "[2.95/4] Checking v5.1.24 sleep ack + reading own-container binding..."
+grep -Fq 'static BOOL afSleepBridgeAlive524(id b) {' "$source_file"
+grep -Fq 'if (!b518 || !afSleepBridgeAlive524(b518)) b518 = (PSDJsBridge *)self.manorBridge;' "$source_file"
+grep -Fq 'NSString *url518 = [self effectiveUrlForBridge:b518];' "$source_file"
+grep -Fq 'sSleepPending524 = [[NSDate date] timeIntervalSince1970];' "$source_file"
+grep -Fq '小鸡睡觉：森林首页跨容器发包未被接收（需先进一次蚂蚁庄园）' "$source_file"
+grep -Fq '小鸡睡觉：庄园页发包 4s 无回包，已放开额度待重试' "$source_file"
+grep -Fq '@property (nonatomic, weak) id readingBridge;' "$header_file"
+grep -Fq -- '- (void)runModule:(NSString *)mid;' "$ext_hdr522"
+grep -Fq 'else if ([mid isEqualToString:@"reading"]) { bridge = m.readingBridge; url = m.readingH5Url; }' "$ext522"
+grep -Fq 'if (!bridge && [mid isEqualToString:@"reading"]) {' "$ext522"
+grep -Fq 'static BOOL isReadingURL(NSURL *url) {' "$entry_file"
+grep -Fq 'manager.readingBridge = afRb524;' "$entry_file"
+grep -Fq '[[AntForestExtModules sharedInstance] runModule:@"reading"];' "$entry_file"
+if grep -Fq '小鸡睡觉🛌%@", familyNow523' "$source_file"; then
+  echo "FAIL: v5.1.24 仍在发送后无条件报已睡(假成功)"; exit 1
 fi
 
 echo "[3/4] Checking PortEntry.m UI & Hook integration..."
