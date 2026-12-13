@@ -168,7 +168,26 @@ if grep -Fq 'if ([moduleId isEqualToString:@"chickensleep"]) return NO;' "$ext32
 fi
 grep -Fq 'return YES; // v5.1.32: 其余(含 chickensleep)默认开启' "$ext32"
 grep -Fq 'afext_mig_chickensleep_5132' "$ext32"
-grep -Fq '当前版本：v5.1.32 正式版' "$entry_file"
+
+# v5.1.33: 切号统一修复(清当日锁) + 领奖真实性(v5.1.23方式) + 版本号
+echo "[3.9/4] Checking v5.1.33 multi-account daily-lock clearing + claim authenticity..."
+mgr33="$(dirname "$0")/../antforest/AntForestManager.m"
+ext33="$(dirname "$0")/../antforest/AntForestExtModules.m"
+exh33="$(dirname "$0")/../antforest/AntForestManager.h"
+# 切号清理: 白名单清当日锁 + 串行调度节流复位
+grep -Fq 'v5.1.33: 切号统一修复' "$mgr33"
+grep -Fq 'sAfSerialCovLastDoneAt5114 = 0;' "$mgr33"
+grep -Fq '@"afp_", @"afUnfinishable_"' "$mgr33"
+grep -Fq '@"afChickenSleep518_"' "$mgr33"
+# 领奖真实性: okr 收紧, 不再用 Object.keys(x).length>0 兜底
+if grep -Fq 'return Object.keys(x).length>0;' "$ext33"; then
+  echo "FAIL: v5.1.33 okr 仍把任意非空回包当成功"; exit 1
+fi
+grep -Fq 'prize|award|reward|energy|amount|sendStatus|finish' "$ext33"
+grep -Fq '🔎 领奖明细·' "$ext33"
+grep -Fq '📋 扩展本轮：领到 %ld 项 / 未领到 %ld 项' "$ext33"
+grep -Fq -- '-(void)afLogLine:(NSString *)line detail:(BOOL)detail;' "$exh33"
+grep -Fq '当前版本：v5.1.33 正式版' "$entry_file"
 
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
