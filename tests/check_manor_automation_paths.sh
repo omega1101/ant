@@ -105,7 +105,8 @@ fi
 
 echo "[2.7/4] Checking v5.1.21 ocean claim-first + manor bg watchdog..."
 grep -Fq 'BOOL afClaimableFirst521 =' "$source_file"
-grep -Fq 'if (afOcnManualWord && !afClaimableFirst521) {' "$source_file"
+# v5.1.44: afOcnManualWord 关键词拦截已移除(放行海洋游戏任务), 但可领优先逻辑必须保留
+if grep -Fq 'if (afOcnManualWord &&' "$source_file"; then echo "❌ v5.1.44 afOcnManualWord skip still present"; exit 1; fi
 grep -Fq 'BOOL canClaim = afClaimableFirst521;' "$source_file"
 grep -Fq '🌊 [海洋任务·领奖]' "$source_file"
 grep -Fq '🌊 [海洋任务·待交互]' "$source_file"
@@ -219,7 +220,9 @@ grep -Fq '🔍[诊断·答题回包]' "$mgr35"
 grep -Fq '🔍[诊断·领奖回包]' "$mgr35"
 grep -Fq '🔍[诊断·领奖发包]' "$mgr35"
 # 判定逻辑未被误改（仍保留关键分支）
-grep -Fq 'if (afOcnManualWord && !afClaimableFirst521) {' "$mgr35"
+# v5.1.44: afOcnManualWord 已移除, 改为验证可领优先 canClaim 分支保留
+if grep -Fq 'if (afOcnManualWord &&' "$mgr35"; then echo "❌ v5.1.44 afOcnManualWord skip still present"; exit 1; fi
+grep -Fq 'BOOL canClaim = afClaimableFirst521;' "$mgr35"
 grep -Fq 'if (canClaim) {' "$mgr35"
 # 调度优化：打地鼠当天去重无视 force + PK榜门槛 180->300
 grep -Fq '今日已完成(含force)' "$mgr35"
