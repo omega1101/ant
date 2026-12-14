@@ -209,7 +209,29 @@ grep -Fq 'portConfigureFriendPickerCell5134' "$entry_file"
 if grep -Fq 'stringByAppendingString:@"***"]' "$mgr34"; then
   echo "FAIL: v5.1.34 昵称 *** 截断仍在"; exit 1
 fi
-grep -Fq '当前版本：v5.1.34 正式版' "$entry_file"
+
+# v5.1.35: 海洋清理/答题领奖诊断日志 + 调度优化 + 版本号
+echo "[3.11/4] Checking v5.1.35 ocean claim diagnostics + schedule tuning..."
+mgr35="$(dirname "$0")/../antforest/AntForestManager.m"
+# 诊断日志（4 处 detail 模式）
+grep -Fq '🔍[诊断·海洋领奖]' "$mgr35"
+grep -Fq '🔍[诊断·答题回包]' "$mgr35"
+grep -Fq '🔍[诊断·领奖回包]' "$mgr35"
+grep -Fq '🔍[诊断·领奖发包]' "$mgr35"
+# 判定逻辑未被误改（仍保留关键分支）
+grep -Fq 'if (afOcnManualWord && !afClaimableFirst521) {' "$mgr35"
+grep -Fq 'if (canClaim) {' "$mgr35"
+# 调度优化：打地鼠当天去重无视 force + PK榜门槛 180->300
+grep -Fq '今日已完成(含force)' "$mgr35"
+grep -Fq 'if ([self afMole510DoneToday])' "$mgr35"
+grep -Fq 'afPkLaunchNow - gAfPkLastLaunchTs < 300.0) return;' "$mgr35"
+if grep -Fq 'gAfPkLastLaunchTs < 180.0) return;' "$mgr35"; then
+  echo "FAIL: v5.1.35 PK旧180s门槛仍在"; exit 1
+fi
+if grep -Fq 'afMole510DoneToday] && !force' "$mgr35"; then
+  echo "FAIL: v5.1.35 打地鼠旧force绕过仍在"; exit 1
+fi
+grep -Fq '当前版本：v5.1.35 正式版' "$entry_file"
 
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
