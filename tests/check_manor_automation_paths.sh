@@ -267,12 +267,28 @@ grep -Eq '构建=v[0-9.]+ · 诊断模式=%@ · 详略=%@' "$entry38"
 # 注: label/Makefile 版本号会被 v5.1.39 覆盖, 此处不再断言 v5.1.38 版本串
 
 # v5.1.39: 修复 header 构建号漏改 —— header/label/Makefile 三处版本号必须一致
-echo "[3.15/4] Checking v5.1.39 header build number consistency..."
+#   注: 版本号会被后续版本的 auto-version 覆盖, 此处只断言结构正则一致, 具体版本一致性由生成器自检保证
+echo "[3.15/4] Checking header build number + label + Makefile version structure..."
 entry39="$(dirname "$0")/../PortEntry.m"
 mk39="$(dirname "$0")/../Makefile"
-grep -Fq '构建=v5.1.39 · 诊断模式=%@ · 详略=%@' "$entry39"
-grep -Fq 'versionLabel.text = @"当前版本：v5.1.39 正式版";' "$entry39"
-grep -Fq 'VERSION := v5.1.39' "$mk39"
+grep -Eq '构建=v[0-9.]+ · 诊断模式=%@ · 详略=%@' "$entry39"
+grep -Eq 'versionLabel.text = @"当前版本：v[0-9.]+ 正式版";' "$entry39"
+grep -Eq 'VERSION := v[0-9.]+' "$mk39"
+
+# v5.1.40: 恢复"每天留1次手动" + 计数口径澄清
+echo "[3.16/4] Checking v5.1.40 auto-clean-limit 19 / server hard limit 20 / count label..."
+mgr40="$(dirname "$0")/../antforest/AntForestManager.m"
+grep -Fq 'static const NSInteger kOceanAutoCleanLimit = 19;' "$mgr40"
+grep -Fq 'static const NSInteger kOceanServerHardLimit = 20;' "$mgr40"
+if grep -Fq 'static const NSInteger kOceanAutoCleanLimit = 20;' "$mgr40"; then
+  echo "FAIL: v5.1.40 自动上限仍是20(未恢复留1次手动)"; exit 1
+fi
+if grep -Fq 'afTodayCleanAll >= kOceanAutoCleanLimit' "$mgr40"; then
+  echo "FAIL: v5.1.40 服务端到顶判断仍误用自动上限"; exit 1
+fi
+grep -Fq 'afTodayCleanAll >= kOceanServerHardLimit' "$mgr40"
+grep -Fq 'afSrvProg4868 < kOceanServerHardLimit' "$mgr40"
+grep -Fq '@"%@ · 自动清%ld位·系统 %@", taskHead, (long)cleaned, afSrvTxt498' "$mgr40"
 
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
