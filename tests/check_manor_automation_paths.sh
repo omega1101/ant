@@ -240,7 +240,16 @@ grep -Fq 'if (afExportDiag5136) return YES;' "$entry36"
 # 串场永久过滤 + 日常干净导出分支未被误删
 grep -Fq '串场永久过滤' "$entry36"
 grep -Fq 'if ([log rangeOfString:@"〔详〕"].location != NSNotFound) return NO;' "$entry36"
-grep -Fq '当前版本：v5.1.36 正式版' "$entry36"
+# 注: v5.1.36 版本号会被后续 v5.1.37 覆盖, 此处不再断言 v5.1.36 版本串（改在 3.13 断言 v5.1.37）
+
+# v5.1.37: 复制日志末尾无条件附加诊断证据区 + header 标识行
+echo "[3.13/4] Checking v5.1.37 unconditional diag evidence export..."
+entry37="$(dirname "$0")/../PortEntry.m"
+grep -Fq '构建=v5.1.37 · 诊断模式=%@ · 详略=%@' "$entry37"
+grep -Fq 'NSMutableArray<NSString *> *afDiag5137 = [NSMutableArray array];' "$entry37"
+grep -Fq '🔍 诊断证据区（%lu 条 · 不受开关过滤）' "$entry37"
+grep -Fq 'if (afExportDiag5136) return YES;' "$entry37"
+grep -Fq '当前版本：v5.1.37 正式版' "$entry37"
 
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
