@@ -249,7 +249,21 @@ grep -Fq '构建=v5.1.37 · 诊断模式=%@ · 详略=%@' "$entry37"
 grep -Fq 'NSMutableArray<NSString *> *afDiag5137 = [NSMutableArray array];' "$entry37"
 grep -Fq '🔍 诊断证据区（%lu 条 · 不受开关过滤）' "$entry37"
 grep -Fq 'if (afExportDiag5136) return YES;' "$entry37"
-grep -Fq '当前版本：v5.1.37 正式版' "$entry37"
+# 注: v5.1.37 版本号会被 v5.1.38 覆盖, 此处不再断言 v5.1.37 版本串
+
+# v5.1.38: 修复"蚂蚁庄园雇佣好友"行漏 Auto Layout 约束（格式一致性）
+echo "[3.14/4] Checking v5.1.38 manor-hire row layout constraints..."
+entry38="$(dirname "$0")/../PortEntry.m"
+grep -Fq '[manorHireBtn5134.topAnchor constraintEqualToAnchor:rainGrant.bottomAnchor constant:12]' "$entry38"
+grep -Fq '[manorHireBtn5134.leadingAnchor constraintEqualToAnchor:contentView.leadingAnchor constant:16]' "$entry38"
+grep -Fq '[manorHireBtn5134.trailingAnchor constraintEqualToAnchor:contentView.trailingAnchor constant:-16]' "$entry38"
+grep -Fq '[manorHireBtn5134.heightAnchor constraintEqualToConstant:70]' "$entry38"
+grep -Fq '[loop.topAnchor constraintEqualToAnchor:manorHireBtn5134.bottomAnchor constant:12]' "$entry38"
+if grep -Fq '[loop.topAnchor constraintEqualToAnchor:rainGrant.bottomAnchor constant:12]' "$entry38"; then
+  echo "FAIL: v5.1.38 旧 rainGrant->loop 直链仍在"; exit 1
+fi
+grep -Fq '构建=v5.1.37 · 诊断模式=%@ · 详略=%@' "$entry38"
+grep -Fq '当前版本：v5.1.38 正式版' "$entry38"
 
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
