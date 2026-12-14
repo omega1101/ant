@@ -187,7 +187,29 @@ grep -Fq 'prize|award|reward|energy|amount|sendStatus|finish' "$ext33"
 grep -Fq '🔎 领奖明细·' "$ext33"
 grep -Fq '📋 扩展本轮：领到 %ld 项 / 未领到 %ld 项' "$ext33"
 grep -Fq -- '-(void)afLogLine:(NSString *)line detail:(BOOL)detail;' "$exh33"
-grep -Fq '当前版本：v5.1.33 正式版' "$entry_file"
+
+# v5.1.34: 1V1原生领奖链 + 雇佣好友面板 + 圆形头像 + 版本号
+echo "[3.10/4] Checking v5.1.34 PVP native claim + manor hire panel + avatar..."
+mgr34="$(dirname "$0")/../antforest/AntForestManager.m"
+exh34="$(dirname "$0")/../antforest/AntForestManager.h"
+# PVP 原生领奖链（不再只依赖 JS 注入）
+grep -Fq 'runBackgroundPvpRewardCheckWithForce' "$mgr34"
+grep -Fq 'handlePvpRewardResponse' "$mgr34"
+grep -Fq 'alipay.antforest.forest.h5.receivePvpRewards' "$mgr34"
+grep -Fq 'combineMapHasPvp5134' "$mgr34"
+grep -Fq '[steps5114 addObject:^{ [self runBackgroundPvpRewardCheckWithForce:YES]; }];' "$mgr34"
+# 雇佣好友面板 + 按 uid 隔离
+grep -Fq 'manorHireFriendIds' "$mgr34"
+grep -Fq '@implementation AntForestManorHirePanel' "$entry_file"
+grep -Fq 'showManorHire5134' "$entry_file"
+grep -Fq 'manorHireFriendIds_' "$entry_file"
+# 圆形头像 + 完整昵称（去 *** 截断）
+grep -Fq 'extractAvatarURLFromDictionary' "$mgr34"
+grep -Fq 'portConfigureFriendPickerCell5134' "$entry_file"
+if grep -Fq 'stringByAppendingString:@"***"]' "$mgr34"; then
+  echo "FAIL: v5.1.34 昵称 *** 截断仍在"; exit 1
+fi
+grep -Fq '当前版本：v5.1.34 正式版' "$entry_file"
 
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
