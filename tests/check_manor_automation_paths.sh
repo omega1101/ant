@@ -109,7 +109,8 @@ grep -Fq 'BOOL afClaimableFirst521 =' "$source_file"
 if grep -Fq 'if (afOcnManualWord &&' "$source_file"; then echo "❌ v5.1.44 afOcnManualWord skip still present"; exit 1; fi
 grep -Fq 'BOOL canClaim = afClaimableFirst521;' "$source_file"
 grep -Fq '🌊 [海洋任务·领奖]' "$source_file"
-grep -Fq '🌊 [海洋任务·待交互]' "$source_file"
+# v5.1.46: 待交互拦截已移除(对齐官方 TODO 走完成链), 改放行标记留痕
+grep -Fq 'v5.1.46: 移除 afHelpCleanTask4868 拦截' "$source_file"
 grep -Fq 'static NSTimeInterval sManorBg510StartTime521 = 0;' "$source_file"
 grep -Fq '庄园后台RPC 看门狗: 上一轮已占位' "$source_file"
 grep -Fq 'sManorBg510StartTime521 = now;' "$source_file"
