@@ -5,31 +5,31 @@ M="antforest/AntForestManager.m"
 H="antforest/AntForestManager.h"
 PE="PortEntry.m"
 
-echo "[1/5] Checking scan watchdog hard limit..."
+echo "[1/6] Checking scan watchdog hard limit..."
 grep -q "kScanRoundHardLimit = 180.0" "$M" || { echo "❌ Missing scan round hard limit constant"; exit 1; }
 grep -q "sScanRoundStartedAt = now;" "$M" || { echo "❌ Scan round start time not set at scan begin"; exit 1; }
 grep -q "overHardLimit" "$M" || { echo "❌ Watchdog missing hard-limit check"; exit 1; }
 sed -n '/-(void)checkScanDeadlockWatchdog/,/^}/p' "$M" | grep -q "sScanRoundStartedAt" || { echo "❌ Watchdog does not consult round start time"; exit 1; }
 
-echo "[2/5] Checking dedup FIFO eviction instead of whole-clear..."
+echo "[2/6] Checking dedup FIFO eviction instead of whole-clear..."
 grep -q "recordedCollectedBubblesOrder" "$M" || { echo "❌ Missing dedup insertion-order queue"; exit 1; }
 grep -q "kRecordedBubblesCap = 1000" "$M" || { echo "❌ Missing dedup cap constant"; exit 1; }
 sed -n '/if (recordedCollectedBubbles.count >= kRecordedBubblesCap)/,/addObject:key];/p' "$M" | grep -q "removeObjectAtIndex:0" || { echo "❌ Overflow eviction is not FIFO"; exit 1; }
 sed -n '/if (recordedCollectedBubbles.count >= kRecordedBubblesCap)/,/addObject:key];/p' "$M" | grep -q "removeAllObjects" && { echo "❌ Overflow still clears the whole dedup set"; exit 1; }
 
-echo "[3/5] Checking stable SETTLE dedup key..."
+echo "[3/6] Checking stable SETTLE dedup key..."
 grep -q "settleSeed" "$M" || { echo "❌ Missing stable SETTLE seed"; exit 1; }
 grep -q "animalSettleSeq" "$M" || { echo "❌ Missing per-response animal settle sequence"; exit 1; }
 sed -n '/settleSeed =/p' "$M" | grep -q "respId.length" || { echo "❌ SETTLE seed not based on respId"; exit 1; }
 
-echo "[4/5] Checking background pulse timer lifecycle..."
+echo "[4/6] Checking background pulse timer lifecycle..."
 grep -q "stopBackgroundPulseTimer" "$H" || { echo "❌ Missing stopBackgroundPulseTimer declaration"; exit 1; }
 grep -q -- "-(void)stopBackgroundPulseTimer" "$M" || { echo "❌ Missing stopBackgroundPulseTimer implementation"; exit 1; }
 grep -q "dispatch_source_cancel(sBackgroundPulseTimer)" "$M" || { echo "❌ Pulse timer never cancelled"; exit 1; }
 sed -n '/-(void)ensureBackgroundPulseTimer/,/^}/p' "$M" | grep -q "dispatch_once(&" && { echo "❌ Pulse timer still one-shot dispatch_once"; exit 1; }
 grep -q "\[manager stopBackgroundPulseTimer\]" "$PE" || { echo "❌ Toggle-off does not stop pulse timer"; exit 1; }
 
-echo "[5/5] Checking v5.1.42 optimizations (memguard gate / header switches / ocean const / diag key)..."
+echo "[5/6] Checking v5.1.42 optimizations (memguard gate / header switches / ocean const / diag key)..."
 # 内存守护 gate 必须在串行链开头
 sed -n '/- (void)afSerialCoverageRoutine5114 {/,/if (!isWithinTaskActiveHours/p' "$M" | grep -q "shouldSkipHeavy" || { echo "❌ v5.1.42 memguard gate missing in serial routine"; exit 1; }
 # header 6 个新开关
@@ -43,4 +43,14 @@ grep -Fq "if (todayCleaned >= 20) {" "$M" && { echo "❌ v5.1.42 ocean hardlimit
 # diag 节流 key 去动态 detail
 grep -Fq "NSString *dk = tag;" "$M" || { echo "❌ v5.1.42 diag throttle key not simplified"; exit 1; }
 
-echo "✅ Watchdog, dedup, SETTLE key, pulse timer & v5.1.42 optimizations checks passed successfully!"
+echo "[6/6] Checking v5.1.43 ocean game-task allow (afMultiManual removed, help-clean kept)..."
+# afMultiManual 拦截必须移除(代码引用为0, 仅注释可提及)
+if grep -q "BOOL afMultiManual" "$M"; then echo "❌ v5.1.43 afMultiManual declaration still present"; exit 1; fi
+if grep -q "afMultiManual ||" "$M"; then echo "❌ v5.1.43 afMultiManual skip condition still present"; exit 1; fi
+# 放行标记与完成链必须在
+grep -Fq "v5.1.43: 放行海洋多阶段游戏任务" "$M" || { echo "❌ v5.1.43 allow marker missing"; exit 1; }
+grep -Fq "if (afHelpCleanTask4868) {" "$M" || { echo "❌ v5.1.43 help-clean skip removed"; exit 1; }
+grep -Fq "if (isSafeOceanTask(taskType, taskTitle)) {" "$M" || { echo "❌ v5.1.43 isSafeOceanTask completion chain missing"; exit 1; }
+grep -Fq 'submitMiniGameEnterEventsForJumpUrl:jumpUrl' "$M" || { echo "❌ v5.1.43 mini-game enter event chain missing"; exit 1; }
+
+echo "✅ Watchdog, dedup, SETTLE key, pulse timer, v5.1.42 & v5.1.43 optimizations checks passed successfully!"
