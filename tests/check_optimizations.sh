@@ -92,4 +92,18 @@ grep -Fq 'BOOL isGameCenterExtrasResp5146' "$M" || { echo "❌ v5.1.46 response 
 grep -Fq '[self triggerGameCenterExtras5146ForScene:@"ANTFOREST"]' "$M" || { echo "❌ v5.1.46 leyuan trigger missing"; exit 1; }
 grep -Fq 'triggerGameCenterExtras5146ForScene:' "$H" || { echo "❌ v5.1.46 header decl missing"; exit 1; }
 
-echo "✅ Watchdog, dedup, SETTLE, pulse, v5.1.42/43/44/46 optimizations checks passed!"
+echo "[9/9] Checking v5.1.47 scene-done gates removed (align official v3.3.1 background automation)..."
+# 7 处方法内场景完成硬锁必须已移除
+for scene in VITALITY DRAW MONOPOLY OCEAN AIFISH DODO FARM; do
+  if grep -Fq "if (isSceneDoneToday(@\"$scene\")) return;" "$M"; then echo "❌ v5.1.47 scene-done gate still present: $scene"; exit 1; fi
+done
+# 错峰调度外层门控 + 海洋独立桥要求必须已移除
+if grep -Fq '!isSceneDoneToday(@"OCEAN") && weakSelf.oceanBridge' "$M"; then echo "❌ v5.1.47 ocean independent-bridge gate still present"; exit 1; fi
+if grep -Fq '!isSceneDoneToday(@"FARM")' "$M"; then echo "❌ v5.1.47 farm stagger gate still present"; exit 1; fi
+# 农场 bridge 兜底 + 轮次上限 8 必须已就位
+grep -Fq 'farmBridge ?: self.rewardTaskBridge ?: self.jsBridge' "$M" || { echo "❌ v5.1.47 farm bridge fallback missing"; exit 1; }
+grep -Fq 'sVitalityAutoRefreshRounds < 8' "$M" || { echo "❌ v5.1.47 refresh rounds <8 missing"; exit 1; }
+grep -Fq 'sVitalityAutoRefreshRounds = 8;' "$M" || { echo "❌ v5.1.47 refresh rounds =8 missing"; exit 1; }
+grep -Fq '允许借森林首页 jsBridge 后台拉海洋任务' "$M" || { echo "❌ v5.1.47 ocean bridge借道 marker missing"; exit 1; }
+
+echo "✅ Watchdog, dedup, SETTLE, pulse, v5.1.42/43/44/46/47 optimizations checks passed!"
