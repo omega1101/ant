@@ -231,7 +231,16 @@ fi
 if grep -Fq 'afMole510DoneToday] && !force' "$mgr35"; then
   echo "FAIL: v5.1.35 打地鼠旧force绕过仍在"; exit 1
 fi
-grep -Fq '当前版本：v5.1.35 正式版' "$entry_file"
+
+# v5.1.36: 修复"复制日志"导出过滤 bug —— 详细+测试双开时放行诊断/详细行
+echo "[3.12/4] Checking v5.1.36 copy-log export fix + version..."
+entry36="$(dirname "$0")/../PortEntry.m"
+grep -Fq 'afExportDiag5136 = afExpVerbose5136 && afExpTest5136;' "$entry36"
+grep -Fq 'if (afExportDiag5136) return YES;' "$entry36"
+# 串场永久过滤 + 日常干净导出分支未被误删
+grep -Fq '串场永久过滤' "$entry36"
+grep -Fq 'if ([log rangeOfString:@"〔详〕"].location != NSNotFound) return NO;' "$entry36"
+grep -Fq '当前版本：v5.1.36 正式版' "$entry36"
 
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
