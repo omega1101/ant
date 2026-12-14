@@ -245,7 +245,8 @@ grep -Fq 'if ([log rangeOfString:@"〔详〕"].location != NSNotFound) return NO
 # v5.1.37: 复制日志末尾无条件附加诊断证据区 + header 标识行
 echo "[3.13/4] Checking v5.1.37 unconditional diag evidence export..."
 entry37="$(dirname "$0")/../PortEntry.m"
-grep -Fq '构建=v5.1.37 · 诊断模式=%@ · 详略=%@' "$entry37"
+# 构建号由 v5.1.39 起统一为 v5.1.39, 此处只断言 header 结构存在(用正则避免版本串漂移)
+grep -Eq '构建=v[0-9.]+ · 诊断模式=%@ · 详略=%@' "$entry37"
 grep -Fq 'NSMutableArray<NSString *> *afDiag5137 = [NSMutableArray array];' "$entry37"
 grep -Fq '🔍 诊断证据区（%lu 条 · 不受开关过滤）' "$entry37"
 grep -Fq 'if (afExportDiag5136) return YES;' "$entry37"
@@ -262,8 +263,16 @@ grep -Fq '[loop.topAnchor constraintEqualToAnchor:manorHireBtn5134.bottomAnchor 
 if grep -Fq '[loop.topAnchor constraintEqualToAnchor:rainGrant.bottomAnchor constant:12]' "$entry38"; then
   echo "FAIL: v5.1.38 旧 rainGrant->loop 直链仍在"; exit 1
 fi
-grep -Fq '构建=v5.1.37 · 诊断模式=%@ · 详略=%@' "$entry38"
-grep -Fq '当前版本：v5.1.38 正式版' "$entry38"
+grep -Eq '构建=v[0-9.]+ · 诊断模式=%@ · 详略=%@' "$entry38"
+# 注: label/Makefile 版本号会被 v5.1.39 覆盖, 此处不再断言 v5.1.38 版本串
+
+# v5.1.39: 修复 header 构建号漏改 —— header/label/Makefile 三处版本号必须一致
+echo "[3.15/4] Checking v5.1.39 header build number consistency..."
+entry39="$(dirname "$0")/../PortEntry.m"
+mk39="$(dirname "$0")/../Makefile"
+grep -Fq '构建=v5.1.39 · 诊断模式=%@ · 详略=%@' "$entry39"
+grep -Fq 'versionLabel.text = @"当前版本：v5.1.39 正式版";' "$entry39"
+grep -Fq 'VERSION := v5.1.39' "$mk39"
 
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
