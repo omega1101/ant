@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  VERSION: v5.1.41
+  VERSION: v5.1.42
 
 jobs:
   build:
@@ -22,7 +22,7 @@ jobs:
         run: |
           python3 - "${{ env.VERSION }}" <<'PYEOF'
           import sys, base64, gzip, json
-          PAYLOAD = open('af_payload_v51141.b64', encoding='utf-8').read().strip()
+          PAYLOAD = open('af_payload_v51142.b64', encoding='utf-8').read().strip()
           RULES = json.loads(gzip.decompress(base64.b64decode(PAYLOAD)).decode("utf-8"))
           fail = []
           for f, name, old, new in RULES:
@@ -55,6 +55,8 @@ jobs:
           for path, pat, rep in [
               ('Makefile', r'VERSION := v[0-9.]+', 'VERSION := ' + version),
               ('PortEntry.m', r'\u5f53\u524d\u7248\u672c\uff1av[0-9.]+ \u6b63\u5f0f\u7248', '\u5f53\u524d\u7248\u672c\uff1a' + version + ' \u6b63\u5f0f\u7248'),
+              # v5.1.42: header 构建号纳入自动替换 —— 根治 v5.1.38 只改 label 漏改 header 的隐患。
+              ('PortEntry.m', r'\u6784\u5efa=v[0-9.]+ \u00b7 \u8bca\u65ad\u6a21\u5f0f=', '\u6784\u5efa=' + version + ' \u00b7 \u8bca\u65ad\u6a21\u5f0f='),
           ]:
               txt = open(path, encoding='utf-8').read()
               new = re.sub(pat, rep, txt, count=1)
