@@ -290,6 +290,20 @@ grep -Fq 'afTodayCleanAll >= kOceanServerHardLimit' "$mgr40"
 grep -Fq 'afSrvProg4868 < kOceanServerHardLimit' "$mgr40"
 grep -Fq '@"%@ · 自动清%ld位·系统 %@", taskHead, (long)cleaned, afSrvTxt498' "$mgr40"
 
+# v5.1.41: 补齐 v3.3.0 两处芭芭农场功能（抽抽乐次数任务 + 农场乐园浮球任务）
+echo "[3.17/4] Checking v5.1.41 orcharddrawtimes + orchardplay modules..."
+ext41="$(dirname "$0")/../antforest/AntForestExtModules.m"
+grep -Fq '@"orcharddrawtimes": @"com.alipay.antieptask.listTaskantorchard"' "$ext41"
+grep -Fq '@"orchardplay": @"com.alipay.charitygamecenter.queryOptionalPlay"' "$ext41"
+grep -Fq 'ANTORCHARD_DRAW_TIMES_TASK' "$ext41"
+grep -Fq 'com.alipay.antieptask.finishTaskantorchard' "$ext41"
+grep -Fq 'com.alipay.antieptask.receiveTaskAwardantorchard' "$ext41"
+grep -Fq "playTypeList:['TASK_TRIGGER']" "$ext41"
+grep -Fq "if ([mid isEqualToString:@\"orcharddrawtimes\"])" "$ext41"
+grep -Fq "if ([mid isEqualToString:@\"orchardplay\"])" "$ext41"
+# 两个新模块必须在 moduleIds 列表里(开关自动生成)
+grep -Fq '@"orcharddrawtimes", @"orchardplay"];' "$ext41"
+
 echo "[4/4] Checking dylib build outputs..."
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*.dylib 2>/dev/null)"
 test -n "$(ls "$(dirname "$0")/../build"/AntForestPort-*-iOS14.dylib 2>/dev/null)"
