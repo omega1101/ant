@@ -41,8 +41,9 @@ echo "[3/5] 串行覆盖防饿死：90s 等待缩短到 15s..."
 chk "日志文案改 15s 单步放行" '15s单步放行 + 6min整轮看门狗' "$manager_file"
 chk "单步等待阈值 15s" 'if (nowS5114 - waitSince5114 < 15.0) {' "$manager_file"
 
-echo "[4/5] 扩展模块每日额度：有效模块 10 -> 48..."
-chk "有效模块放宽到 48 次/天" '(([self.successCount[mid] integerValue] > 0) ? 48 : kAFExtMaxPerDay)' "$ext_file"
+echo "[4/5] 扩展模块每日额度（v5.1.75 定制版收回 5.1.62 水平）..."
+if grep -Fq -- '? 48 : kAFExtMaxPerDay' "$ext_file"; then echo "❌ 48次分支应已移除"; exit 1; fi
+chk "有效模块额度已收回10次/天, 支持成功模块48分支已不存在" '? 30 : kAFExtMaxPerDay;' "$ext_file"
 chk "无效模块仍保留 4 次熔断" 'kAFExtFailThreshold' "$ext_file"
 
 echo "[5/5] 蚂蚁新村加速产币日志：显示产速 memo..."

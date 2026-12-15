@@ -41,6 +41,7 @@ test:
 	sh tests/check_v5172_rpc_pacing.sh
 	sh tests/check_v5173_vpn_autoclose.sh
 	sh tests/check_v5174_antirisk_pacing.sh
+	sh tests/check_v5175_ext_daycap_revert.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
