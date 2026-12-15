@@ -26,6 +26,7 @@ test:
 	sh tests/check_v5157_split_hardening.sh
 	sh tests/check_v5158_ocean_manual_tasks.sh
 	sh tests/check_v5159_leyuan_farm_progress.sh
+	sh tests/check_v5160_task_count_truth.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
