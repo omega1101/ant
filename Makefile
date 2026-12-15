@@ -20,6 +20,7 @@ test:
 	sh tests/check_optimizations.sh
 	sh tests/check_ocean_circuit_breaker.sh
 	sh tests/check_rank_pagination.sh
+	sh tests/check_v5153_restore.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
