@@ -44,6 +44,7 @@ test:
 	sh tests/check_v5175_ext_daycap_revert.sh
 	sh tests/check_v5176_conservative.sh
 	sh tests/check_v5177_speed_restore.sh
+	sh tests/check_v5178_pvp_reward.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
