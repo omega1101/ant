@@ -25,7 +25,7 @@ chk "串行覆盖能量雨未归能量域" 'if (self.enableAutoCollect && self.e
 chk "串行覆盖步进守卫未解耦" '(!strongSelf.enableAutoCollect && !strongSelf.enableAutoTasks)' "$mgr"
 chk "聚合调度总门缺失" 'if (!self.enableAutoTasks && !self.enableAutoCollect)' "$mgr"
 chk "扫描后任务块未改用自动任务门" 'if (!self.enableAutoTasks) return; // v5.1.56' "$mgr"
-chk "后台脉冲空闲守卫缺 enableAutoTasks" '!strongSelf.enableScheduledCollect && !strongSelf.enableAutoTasks' "$mgr"
+chk "后台脉冲空闲守卫缺 enableAutoTasks" '!(strongSelf.enableAutoTasks && isWithinTaskActiveHours())' "$mgr"
 chk "前台激活任务未加总开关门控" 'if (!afm.enableAutoTasks) return;' "$mgr"
 chk "页面动作任务未加总开关门控" 'if (!self.enableAutoTasks) return;' "$mgr"
 
