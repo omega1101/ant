@@ -46,6 +46,7 @@ test:
 	sh tests/check_v5177_speed_restore.sh
 	sh tests/check_v5178_pvp_reward.sh
 	sh tests/check_v5179_dk_uid_scope.sh
+	sh tests/check_v5180_audit_fixes.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
