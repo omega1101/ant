@@ -37,7 +37,7 @@ chk "农场服务端真值分支" 'BOOL afFarmSrvMode59 = NO;' "$source_file"
 chk "农场进度行不再追加含跳过" 'if (skipped > 0 && !afOceanSrvMode58 && !afFarmSrvMode59) {' "$source_file"
 chk "农场进度优先服务端真值" 'NSInteger afSrvT59 = [[d objectForKey:[NSString stringWithFormat:@"afp_farm_srv_total_%@", day]] integerValue];' "$source_file"
 chk "农场兜底 pending 去重" 'afPendingKeys59' "$source_file"
-chk "农场回包解析先行去重" 'allFoundTasks = [afDedupeTaskRows59(allFoundTasks) mutableCopy];' "$source_file"
+chk "农场回包解析按官方场景过滤" 'NSMutableArray *allFoundTasks = [NSMutableArray array];' "$source_file"
 chk "农场 RECEIVED 先于手动词" 'if (![taskStatus isEqualToString:@"RECEIVED"] && afFarmManualWord) {' "$source_file"
 chk "农场回包写服务端真值" 'afStoreFarmServerTruth59(afFarmTruthTotal59, afFarmTruthDone59, afFarmTruthManual59);' "$source_file"
 
@@ -50,7 +50,7 @@ if grep -Fq 'if (!self.enableAutoFarmTasks || !self.farmBridge) continue;' "$sou
   echo "FAIL: 农场分支仍硬依赖 farmBridge"
   exit 1
 fi
-chk "农场分支专属回包防双入队" 'if ([opType containsString:@"farm"] || [opType containsString:@"orchard"] || [opType containsString:@"baba"]) continue;' "$source_file"
+chk "农场分支专属回包防双入队" '芭芭农场任务统一交由 handleFarmResponse: 专属解析' "$source_file"
 farm_fallback_count=$(grep -Fc 'bridge = self.farmBridge ?: self.rewardTaskBridge ?: self.jsBridge;' "$source_file")
 if [ "$farm_fallback_count" -lt 2 ]; then
   echo "FAIL: finish/receive 农场桥兜底缺失 (count=$farm_fallback_count)"

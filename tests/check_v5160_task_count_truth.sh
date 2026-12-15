@@ -33,10 +33,10 @@ chk "乐园逐条清单诊断" '🔍诊断·乐园清单'
 
 echo "[3/4] Checking farm extraction noise filter..."
 chk "农场任务行真实性过滤 helper" 'static BOOL afLooksLikeFarmTaskRow60(id obj)'
-chk "农场提取只收真实任务行" 'if (afLooksLikeFarmTaskRow60(d)) {'
+chk "农场提取恢复官方任务条件" 'if (d[@"taskBaseInfo"] && [d[@"taskBaseInfo"] isKindOfClass:NSDictionary.class]) {' "$source_file"
 chk "农场真值统计过滤噪声" 'if (!afLooksLikeFarmTaskRow60(t)) continue;'
 chk "农场真值去重改用任务身份" 'NSString *ident = afTaskIdentity59(t);'
-chk "农场解析再次过滤有效任务" 'if (afLooksLikeFarmTaskRow60(afFTask60)) [afFarmCleanTasks60 addObject:afFTask60];'
+chk "农场解析按官方场景过滤非农场任务" 'if ([upperScene hasPrefix:@"ANTFOREST"] ||' "$source_file"
 
 echo "[4/4] Checking farm raw/valid diagnostics..."
 chk "农场诊断输出原始与有效数" '原始提取=%lu 有效任务=%lu 统计总数=%ld'
