@@ -38,6 +38,7 @@ test:
 	sh tests/check_v5169_farm_claim_stuck.sh
 	sh tests/check_v5170_stats_persist.sh
 	sh tests/check_v5171_uid_switch_stats.sh
+	sh tests/check_v5172_rpc_pacing.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
