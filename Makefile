@@ -29,6 +29,7 @@ test:
 	sh tests/check_v5160_task_count_truth.sh
 	sh tests/check_v5161_farm_official_v330.sh
 	sh tests/check_v5162_stall_tasks_privacy.sh
+	sh tests/check_v5163_patrol_ext_schedule.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
