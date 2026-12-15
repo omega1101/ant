@@ -24,6 +24,7 @@ test:
 	sh tests/check_v5155_quiet_window.sh
 	sh tests/check_v5156_task_master_switch.sh
 	sh tests/check_v5157_split_hardening.sh
+	sh tests/check_v5158_ocean_manual_tasks.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
