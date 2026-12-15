@@ -22,6 +22,7 @@ test:
 	sh tests/check_rank_pagination.sh
 	sh tests/check_v5153_restore.sh
 	sh tests/check_v5155_quiet_window.sh
+	sh tests/check_v5156_task_master_switch.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
