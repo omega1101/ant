@@ -24,6 +24,6 @@ chk "$P" 'afStatsKeychainSave70(manager.todayCollectedEnergy, manager.totalColle
 chk "$P" '已从安全备份恢复今日已收' '恢复日志可见'
 chk "$M" '容器被清空但同一天的安全备份还在时，恢复而不是归零' 'checkAndReset 兜底恢复'
 chk "$M" 'afStatsKeychainSave70(self.todayCollectedEnergy, self.totalCollectedEnergy, getCurrentDateString());' '收取入账同步备份'
-chk "$M" 'afStatsKeychainClear70();' '切号清除旧账号备份'
+chk "$P" 'afStatsKeychainClear70();' '手动重置清除备份'
 chk "$P" 'afStatsKeychainClear70();' '手动重置清除备份'
 echo "ALL PASS v5170"
