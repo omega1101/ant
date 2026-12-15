@@ -27,8 +27,8 @@ chk() {
 echo "[1/5] 保护地巡护动物探测：纳入首页聚合 + 串行覆盖 + 桥兜底..."
 chk "首页聚合保护地槽位带巡护探测" '[weakSelf queryUsingCreatureInfo];' "$manager_file"
 chk "串行覆盖加入巡护探测步骤" 'if (self.enableAutoCollect || self.enableAutoPatrolNew) [steps5114 addObject:^{ [self queryUsingCreatureInfo]; }];' "$manager_file"
-chk "探测桥支持首页/保护地兜底" 'PSDJsBridge *creatureBridge63 = self.jsBridge ?: self.monopolyBridge;' "$manager_file"
-chk "收取桥支持首页/保护地兜底" 'PSDJsBridge *collectBridge63 = self.jsBridge ?: self.monopolyBridge;' "$manager_file"
+chk "探测桥支持首页/保护地兜底" 'PSDJsBridge *creatureBridge63 = self.jsBridge ?: self.monopolyBridge ?: self.rewardTaskBridge;' "$manager_file"
+chk "收取桥支持首页/保护地兜底" 'PSDJsBridge *collectBridge63 = self.jsBridge ?: self.monopolyBridge ?: self.rewardTaskBridge;' "$manager_file"
 chk "探测改走 safeFlushBridge" '[self safeFlushBridge:creatureBridge63 message:arg url:creatureUrl63];' "$manager_file"
 chk "收取改走 safeFlushBridge" '[self safeFlushBridge:collectBridge63 message:arg url:collectUrl63];' "$manager_file"
 

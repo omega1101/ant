@@ -32,6 +32,7 @@ test:
 	sh tests/check_v5163_patrol_ext_schedule.sh
 	sh tests/check_v5164_ext_log_aggregate.sh
 	sh tests/check_v5165_mono_region_h5.sh
+	sh tests/check_v5166_patrol_dice_leyuan.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
