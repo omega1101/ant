@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 M="$ROOT/antforest/AntForestManager.m"
 E="$ROOT/antforest/AntForestExtModules.m"
 chk() { if ! grep -Fq -- "$2" "$1"; then echo "FAIL: $3"; exit 1; fi; echo "ok: $3"; }
+nochk() { if grep -Fq -- "$2" "$1"; then echo "FAIL(不应存在): $3"; exit 1; fi; echo "ok: $3"; }
 
 # 1) 软风控降温基础设施
 chk "$M" 'static BOOL afSoftRiskCooling72(void)' '新增软风控降温判断'
@@ -19,19 +20,21 @@ chk "$M" 'if (afSoftRiskCooling72()) {' '任务队列/海洋检查降温'
 chk "$M" 'hasQueued72 = (vitalityTaskQueue.count > 0);' '任务队列保留不丢'
 chk "$M" 'if (oceanRunning && oceanQueue.count > 0) [self oceanSendNext];' '海洋清理保留队列重试'
 
-# 3) 任务队列包间隔拉长
-chk "$M" 'double delaySec = 2.2 + (arc4random_uniform(1400)' '任务队列包间隔已拉长(v5174再调)'
-chk "$M" 'delaySec = 3.6 + (arc4random_uniform(1000)' 'finish包间隔已拉长(v5174再调)'
+# 3) 任务队列包间隔 —— v5.1.77 已撤销拖速，恢复 v5.1.62 快节奏
+nochk "$M" 'double delaySec = 2.2 + (arc4random_uniform(1400)' '拖速队列间隔2.2已撤销'
+chk   "$M" 'double delaySec = 1.0 + (arc4random_uniform(800)' '队列间隔恢复1.0~1.8s(快)'
 
-# 4) 扩展模块：波次错峰、动作链间隔、限流即停、读取/汇总延时
-chk "$E" 'afSoftRiskCooldownUntil72' '扩展模块降温期跳过'
-chk "$E" 'const NSTimeInterval gap5116 = 1.5;' '扩展波次批内间隔(v5174再调)'
-chk "$E" 'double jitter5116 = arc4random_uniform(601) / 1000.0;' '扩展波次抖动0~0.6s'
-chk "$E" 'var Q=[],IDX=0,GAP=1400' '动作链基础间隔1400ms(v5174再调)'
-chk "$E" 'setTimeout(next,GAP+Math.floor(Math.random()*500))' '动作链每包随机0~500ms'
-chk "$E" '操作存在异常|请稍后再试|频繁|系统繁忙|系统出错' '动作链回包命中限流立即停发'
-chk "$E" '服务端限流降温，已停止后续连发' '动作链限流停止提示'
-chk "$E" '(int64_t)(24.0 * NSEC_PER_SEC)' '动作结果读取延时24s'
-chk "$E" 'summaryDelay74 = 90.0' '轮末汇总按批次顺延(v5174)'
+# 4) 扩展模块：限流即停保留；波次错峰/动作链间隔/延时已撤销回快值
+chk "$E" 'afSoftRiskCooldownUntil72' '扩展模块降温期跳过(保留)'
+nochk "$E" 'const NSTimeInterval gap5116 = 1.5;' '拖速波次间隔1.5已撤销'
+chk   "$E" 'const NSTimeInterval gap5116 = 0.7;' '波次错峰恢复0.7s(快)'
+nochk "$E" 'var Q=[],IDX=0,GAP=1400' '拖速动作链GAP1400已撤销'
+chk   "$E" 'var Q=[],IDX=0,GAP=350,' '动作链GAP恢复350ms(快)'
+chk "$E" '操作存在异常|请稍后再试|频繁|系统繁忙|系统出错' '动作链回包命中限流立即停发(保留)'
+chk "$E" '服务端限流降温，已停止后续连发' '动作链限流停止提示(保留)'
+nochk "$E" '(int64_t)(24.0 * NSEC_PER_SEC)' '拖速读取延时24s已撤销'
+chk   "$E" '(int64_t)(12.0 * NSEC_PER_SEC)' '读取延时恢复12s(快)'
+nochk "$E" 'summaryDelay74' '拖速汇总顺延已撤销'
+chk   "$E" '(int64_t)(30.0 * NSEC_PER_SEC)' '汇总延时恢复30s(快)'
 
-echo "ALL PASS v5172"
+echo "ALL PASS v5172 (v5.1.77 恢复速度版)"

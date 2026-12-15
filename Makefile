@@ -42,6 +42,8 @@ test:
 	sh tests/check_v5173_vpn_autoclose.sh
 	sh tests/check_v5174_antirisk_pacing.sh
 	sh tests/check_v5175_ext_daycap_revert.sh
+	sh tests/check_v5176_conservative.sh
+	sh tests/check_v5177_speed_restore.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build

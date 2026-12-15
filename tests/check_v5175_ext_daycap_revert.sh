@@ -16,7 +16,7 @@ echo "--- 保留后续全部修复 (v5.1.69~74) ---"
 chk "$M" '已停止重试（进度按已完成计）' 'v5.1.69 领奖重试封顶仍在'
 chk "$M" 'afSoftRiskCooldownUntil72' 'v5.1.72 软风控降温仍在'
 chk "$M" '不再用泛化的 userBaseInfo/userEnergy' 'v5.1.71 UID修复仍在'
-chk "$E" 'sAfExtConcurrent74' 'v5.1.74 全局并发闸门仍在'
+nochk "$E" 'sAfExtConcurrent74' 'v5.1.74 全局并发闸门已由v5.1.77撤销'
 chk "$E" '服务端限流降温，已停止后续连发' 'v5.1.73 限流回写全局仍在'
 chk "$E" '连续发包无奖励' 'v5.1.74 跳过无效包仍在'
 P="$ROOT/PortEntry.m"
