@@ -36,6 +36,7 @@ test:
 	sh tests/check_v5167_farm_settled_overview.sh
 	sh tests/check_v5168_farm_settled_fix.sh
 	sh tests/check_v5169_farm_claim_stuck.sh
+	sh tests/check_v5170_stats_persist.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
