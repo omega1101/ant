@@ -24,7 +24,10 @@ chk "$E" 'sAfExtConcurrent74++' '占用并发名额'
 chk "$E" 'sAfExtConcurrent74--' '释放并发名额'
 
 # ② 波次去重
-chk "$M" 'sAfLastExtWaveSerial63' '串行覆盖扩展波次节流仍在'
+# v5.1.76 更保守版已把 v5.1.63 的「扩展波次纳入串行」回退到 5.1.62 行为,
+# 故 sAfLastExtWaveSerial63 应不存在; v5.1.74 的 ExtModules 90s 共享去重仍保留。
+nochk() { if grep -Fq -- "$2" "$1"; then echo "FAIL(不应存在): $3"; exit 1; fi; echo "ok: $3"; }
+nochk "$M" 'sAfLastExtWaveSerial63' '串行覆盖扩展波次节流已移除(v5.1.76回退)'
 chk "$E" 'sAfExtWaveLastDispatch74 < 90.0' '扩展波次90s共享去重'
 
 # ③ 指数退避（Manager + Ext 两处）

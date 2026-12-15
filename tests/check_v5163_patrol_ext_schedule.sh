@@ -32,14 +32,15 @@ chk "收取桥支持首页/保护地兜底" 'PSDJsBridge *collectBridge63 = self
 chk "探测改走 safeFlushBridge" '[self safeFlushBridge:creatureBridge63 message:arg url:creatureUrl63];' "$manager_file"
 chk "收取改走 safeFlushBridge" '[self safeFlushBridge:collectBridge63 message:arg url:collectUrl63];' "$manager_file"
 
-echo "[2/5] 扩展模块（蚂蚁新村/新村摆摊/保护地）：纳入串行覆盖兜底..."
-chk "串行覆盖扩展波次节流变量" 'static NSTimeInterval sAfLastExtWaveSerial63 = 0;' "$manager_file"
-chk "串行覆盖调用扩展波次" '[[AntForestExtModules sharedInstance] runAllRegisteredModules];' "$manager_file"
-chk "扩展波次 30 分钟节流" 'if (nowExt5163 - sAfLastExtWaveSerial63 < 1800.0) return;' "$manager_file"
+echo "[2/5] 扩展模块纳入串行覆盖兜底（v5.1.76 更保守版已回退到 5.1.62：扩展波次不再进串行，仅首页错峰槽位7触发）..."
+if grep -Fq -- 'sAfLastExtWaveSerial63' "$manager_file"; then echo "  ❌ 扩展波次节流变量应已移除"; fail=$((fail + 1)); else echo "  ✅ 扩展波次节流变量已移除"; pass=$((pass + 1)); fi
+if grep -Fq -- 'v5.1.63: 扩展模块' "$manager_file"; then echo "  ❌ 扩展波次纳入串行块应已移除"; fail=$((fail + 1)); else echo "  ✅ 扩展波次纳入串行块已移除"; pass=$((pass + 1)); fi
+chk "首页错峰槽位7仍触发扩展模块(功能保留)" '[[AntForestExtModules sharedInstance] runAllRegisteredModules];' "$manager_file"
 
-echo "[3/5] 串行覆盖防饿死：90s 等待缩短到 15s..."
-chk "日志文案改 15s 单步放行" '15s单步放行 + 6min整轮看门狗' "$manager_file"
-chk "单步等待阈值 15s" 'if (nowS5114 - waitSince5114 < 15.0) {' "$manager_file"
+echo "[3/5] 串行覆盖单步等待（v5.1.76 回退到 90s，5.1.62 行为）..."
+if grep -Fq -- '15s单步放行' "$manager_file"; then echo "  ❌ 15s文案应已回退为90s"; fail=$((fail + 1)); else echo "  ✅ 15s文案已回退为90s"; pass=$((pass + 1)); fi
+chk "日志文案恢复 90s 单步放行" '90s单步放行 + 6min整轮看门狗' "$manager_file"
+chk "单步等待阈值恢复 90s" 'if (nowS5114 - waitSince5114 < 90.0) {' "$manager_file"
 
 echo "[4/5] 扩展模块每日额度（v5.1.75 定制版收回 5.1.62 水平）..."
 if grep -Fq -- '? 48 : kAFExtMaxPerDay' "$ext_file"; then echo "❌ 48次分支应已移除"; exit 1; fi
