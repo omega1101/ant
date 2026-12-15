@@ -21,6 +21,7 @@ test:
 	sh tests/check_ocean_circuit_breaker.sh
 	sh tests/check_rank_pagination.sh
 	sh tests/check_v5153_restore.sh
+	sh tests/check_v5155_quiet_window.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build

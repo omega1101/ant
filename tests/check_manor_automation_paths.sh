@@ -187,7 +187,7 @@ if grep -Fq 'return Object.keys(x).length>0;' "$ext33"; then
 fi
 grep -Fq 'prize|award|reward|energy|amount|sendStatus|finish' "$ext33"
 grep -Fq '🔎 领奖明细·' "$ext33"
-grep -Fq '📋 扩展本轮：领到 %ld 项 / 未领到 %ld 项' "$ext33"
+grep -Fq '📋 扩展本轮：领到 %ld 项 / 未返回奖励 %ld 项' "$ext33"
 grep -Fq -- '-(void)afLogLine:(NSString *)line detail:(BOOL)detail;' "$exh33"
 
 # v5.1.34: 1V1原生领奖链 + 雇佣好友面板 + 圆形头像 + 版本号
