@@ -39,6 +39,7 @@ test:
 	sh tests/check_v5170_stats_persist.sh
 	sh tests/check_v5171_uid_switch_stats.sh
 	sh tests/check_v5172_rpc_pacing.sh
+	sh tests/check_v5173_vpn_autoclose.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
