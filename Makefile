@@ -34,6 +34,7 @@ test:
 	sh tests/check_v5165_mono_region_h5.sh
 	sh tests/check_v5166_patrol_dice_leyuan.sh
 	sh tests/check_v5167_farm_settled_overview.sh
+	sh tests/check_v5168_farm_settled_fix.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
