@@ -18,7 +18,8 @@ chk "$M" "static BOOL afFriendRestricted99(void)" "好友受限保护(软风控�
 chk "$M" "afGlobalRiskCooldownUntil497" "覆盖497短时冷却"
 chk "$M" "afSoftRiskCooldownUntil72" "覆盖软风控降温"
 nochk "$M" "return isGlobalRiskStoppedToday() || afSoftRiskCooling72();" "无前向隐式调用"
-nochk "$M" "sForestFriendRiskCooldownUntil" "未恢复森林硬冷却"
+# v5.1.100: 森林硬冷却已按原版叠加恢复(带100后缀), 旧的裸变量声明不应存在
+nochk "$M" "static NSTimeInterval sForestFriendRiskCooldownUntil =" "无旧硬冷却裸变量"
 
 echo "== 收球间隔按档位 =="
 chk "$M" "0.90 + (arc4random_uniform(500) / 1000.0)" "安全档收球900~1400ms"
@@ -32,8 +33,8 @@ chk "$M" "long long afShieldExp99 = [sShieldedFriendsExpireMs[userId] longLongVa
 
 echo "== 面板开关 =="
 chk "$P" "NSInteger afSavedSpeed99 = [defaults integerForKey:@\"collectSpeedMode\"]" "启动读回档位"
-chk "$P" "showCollectSpeed99" "切换弹窗方法"
-chk "$P" "收取节奏（安全/均衡/极速）" "面板入口按钮"
+chk "$P" "changeCollectSpeed100:(UISegmentedControl" "分段控件切换方法(v5.1.100按原版还原)"
+chk "$P" "settingsButtonWithTitle:@\"收取节奏档位\"" "面板入口按钮(原版文案)"
 chk "$P" "setInteger:mode forKey:@\"collectSpeedMode\"" "档位持久化"
 chk "$P" "speedRowButton99" "面板按钮属性"
 
