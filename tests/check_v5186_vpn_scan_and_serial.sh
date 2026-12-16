@@ -20,7 +20,7 @@ chk "$PE" '[txt containsString:@"切换日志详略"]' '详略切换特征串列
 
 echo "--- 2 串行覆盖恢复15min节奏 ---"
 nochk "$M" 'now5114 - sLastHomeAggregate < 1200.0' '20min整轮跳过已移除'
-chk "$M" 'if (!isNewDay5114 && now5114 - sAfSerialCovLastDoneAt5114 < 900.0) return;' '15min节流保留'
+chk "$M" 'if (afRunMode90 == 0 && !isNewDay5114 && now5114 - sAfSerialCovLastDoneAt5114 < 900.0) return;' '15min节流保留'
 chk "$M" 'v5.1.86: 取消 v5.1.84' '恢复15min说明保留'
 chk "$M" '[self afChickenSleepTick522];' '串行独有步骤(小鸡睡觉)仍在steps里'
 chk "$M" '[self cleanMyOceanThoroughly];' '串行独有步骤(海洋彻底清理)仍在steps里'

@@ -12,7 +12,7 @@ nochk(){ if grep -Fq -- "$2" "$1"; then echo "FAIL(不应存在): $3"; exit 1; f
 echo "--- A 串行覆盖改真兜底(治本: 消除与聚合调度重复铺开) ---"
 nochk "$M" 'if (sLastHomeAggregate > 0 && now5114 - sLastHomeAggregate < 1200.0) return;' 'v5.1.86 已取消20min整轮跳过(恢复15min节奏)'
 chk "$M" 'v5.1.86: 取消 v5.1.84' 'v5.1.86 恢复串行15min节奏说明'
-chk "$M" 'if (!isNewDay5114 && now5114 - sAfSerialCovLastDoneAt5114 < 900.0) return;' '原15min节流保留(兜底节奏)'
+chk "$M" 'if (afRunMode90 == 0 && !isNewDay5114 && now5114 - sAfSerialCovLastDoneAt5114 < 900.0) return;' '原15min节流保留(兜底节奏)'
 
 echo "--- B 软信号全局收手(降温期批量发包线停手) ---"
 chk "$M" 'if (afSoftRiskCooling72()) { recordTaskDecision(@"能量雨后台RPC", @"降温跳过"' '能量雨后台降温跳过'
