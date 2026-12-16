@@ -50,6 +50,7 @@ test:
 	sh tests/check_v5181_ab_plan.sh
 	sh tests/check_v5182_t1_stagger.sh
 	sh tests/check_v5183_module_prune.sh
+	sh tests/check_v5184_master_schedule.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
