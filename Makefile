@@ -62,6 +62,7 @@ test:
 	sh tests/check_v5195_pvp_and_scoping.sh
 	sh tests/check_v5196_agri.sh
 	sh tests/check_v5197_draw.sh
+	sh tests/check_v5198_thirdparty.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
