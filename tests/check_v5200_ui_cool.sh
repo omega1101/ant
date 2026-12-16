@@ -34,6 +34,7 @@ chk "$P" "riskCooldown100.topAnchor constraintEqualToAnchor:speedRow99.bottomAnc
 chk "$P" "addSubview:riskCooldown100" "冷却行已addSubview(修复点设置空白bug)"
 chk "$P" "afBootScopedKey100(@" "切号统计启动读scoped key"
 chk "$P" "afSpdDetail100.trailingAnchor constraintLessThanOrEqualToAnchor:speedSeg100.leadingAnchor" "档位说明防重叠"
+chk "$P" "暂无可显示的好友" "好友选择面板空状态引导(能量雨+庄园雇佣)"
 
 # 关键: 分段控件方法定义必须在调用前(C函数), 硬冷却判定函数定义(713)应早于 afFriendRestricted99 调用
 LINE_DEF=$(grep -n "static BOOL isForestFriendRestricted100(void)" "$M" | head -1 | cut -d: -f1)
