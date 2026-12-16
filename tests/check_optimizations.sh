@@ -34,7 +34,8 @@ echo "[5/8] Checking v5.1.42 optimizations (memguard gate / header switches / oc
 sed -n '/- (void)afSerialCoverageRoutine5114 {/,/if (!isWithinTaskActiveHours/p' "$M" | grep -q "shouldSkipHeavy" || { echo "❌ v5.1.42 memguard gate missing in serial routine"; exit 1; }
 # header 6 个新开关
 grep -Fq "PK榜能量收取=%@" "$PE" || { echo "❌ v5.1.42 header missing PK switch"; exit 1; }
-grep -Fq "海洋每日答题=%@" "$PE" || { echo "❌ v5.1.42 header missing ocean-answer switch"; exit 1; }
+# v5.1.85: 海洋每日答题独立开关已删除(并入神奇海洋自动任务), header 同步去掉该项
+grep -Fq "海洋每日答题" "$PE" && { echo "❌ v5.1.85 ocean-answer header field still present"; exit 1; }
 grep -Fq "RPC抓包探针=%@" "$PE" || { echo "❌ v5.1.42 header missing RPC switch"; exit 1; }
 grep -Fq "masterOn] ? @\"开\" : @\"关\"" "$PE" || { echo "❌ v5.1.42 header missing memguard switch"; exit 1; }
 # 海洋硬上限用常量, 无字面量 >=20
