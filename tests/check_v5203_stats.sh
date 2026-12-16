@@ -23,6 +23,7 @@ chk "清空后触发跨天检查重写Keychain" "$(has $P 'checkAndResetTodayEne
 echo "=== 修复3: Keychain 老daily回退加日期闸门 ==="
 chk "日期闸门判断" "$(has $M '[partsOld95[0] isEqualToString:getCurrentDateString()]')"
 chk "今日值>0闸门" "$(has $M '[partsOld95[1] integerValue] > 0')"
+chk "清空Keychain连老daily账户一起删" "$(has $M 'qOld523 setObject:kAFStatsKeychainAccount70')"
 
 echo "=== 修复4: 跨天清零收球计数口径统一 ==="
 chk "跨天用savedDate定位昨天" "$(has $M 'afXd523 = (savedDate.length')"
