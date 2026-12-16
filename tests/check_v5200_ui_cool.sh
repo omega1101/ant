@@ -18,6 +18,7 @@ chk "$M" "- (void)triggerForestRiskCooldown100WithReason" "触发冷却方法"
 chk "$M" "- (void)handleForestRiskSignal100WithReason" "分级信号方法"
 chk "$M" "forestRiskCooldownStatusText100" "状态文字方法"
 chk "$M" "- (void)clearForestRiskCooldownManually100" "手动解除方法"
+chk "$(dirname "$M")/AntForestManager.h" "forestRiskCooldownStatusText100;" "头文件声明(PortEntry可见)"
 chk "$M" "handleForestRiskSignal100WithReason:memo isExplicitRisk" "信号入口挂接"
 chk "$M" "isForestFriendRestricted100()) [self recordStage" "日志去重纳入硬冷却"
 
