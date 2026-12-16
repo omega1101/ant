@@ -63,6 +63,7 @@ test:
 	sh tests/check_v5196_agri.sh
 	sh tests/check_v5197_draw.sh
 	sh tests/check_v5198_thirdparty.sh
+	sh tests/check_v5199_speed.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
