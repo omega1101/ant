@@ -163,7 +163,7 @@ if grep -Fq 'return @[@"dodo", @"reading",' "$ext32"; then
   echo "FAIL: v5.1.32 reading 仍在模块列表"; exit 1
 fi
 grep -Fq 'v5.1.32: 应用户要求彻底删除无纸化阅读功能' "$ext32"
-grep -Fq 'return @[@"dodo", @"antstall", @"sports",' "$ext32"
+grep -Fq 'return @[@"antstall", @"sports",' "$ext32"   # v5.1.83: dodo 已从注册移除
 # 小鸡睡觉默认开 + 迁移
 if grep -Fq 'if ([moduleId isEqualToString:@"chickensleep"]) return NO;' "$ext32"; then
   echo "FAIL: v5.1.32 chickensleep 仍默认关"; exit 1
