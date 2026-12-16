@@ -54,6 +54,8 @@ test:
 	sh tests/check_v5185_remove_ocean_answer_ui.sh
 	sh tests/check_v5186_vpn_scan_and_serial.sh
 	sh tests/check_v5187_risk_dedup_and_pvp.sh
+	sh tests/check_v5188_prune_and_reseek.sh
+	sh tests/check_v5189_heavy_bulk_gate.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build

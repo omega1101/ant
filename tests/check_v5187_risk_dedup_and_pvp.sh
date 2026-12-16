@@ -9,6 +9,8 @@ M="$ROOT/antforest/AntForestManager.m"
 E="$ROOT/antforest/AntForestExtModules.m"
 chk() { if ! grep -Fq -- "$2" "$1"; then echo "FAIL: $3"; exit 1; fi; echo "ok: $3"; }
 nochk(){ if grep -Fq -- "$2" "$1"; then echo "FAIL(不应存在): $3"; exit 1; fi; echo "ok: $3"; }
+# 兼容 v5.1.89 把 wave 读端从 afPkLastBulkTs87 统一为 afHeavyBulkTs89(闸门)
+chkany(){ for c in "$2" "$3"; do if grep -Fq -- "$c" "$1"; then echo "ok: $4"; return 0; fi; done; echo "FAIL: $4"; exit 1; }
 
 echo "--- 1 软风控退避去重(Manager + Ext) ---"
 chk "$M" 'NSTimeInterval prevCool87 = [d doubleForKey:@"afSoftRiskCooldownUntil72"];' 'Manager 降温期内去重'
@@ -19,7 +21,7 @@ chk "$E" 'sAfExtRiskAbort81 = YES;' '急停标志仍在(先置位再判去重)'
 
 echo "--- 2 PK 全量 与 扩展 wave 错峰 ---"
 chk "$M" 'setDouble:afPkLaunchNow forKey:@"afPkLastBulkTs87"];' 'PK 全量起点落盘'
-chk "$E" 'NSTimeInterval pkBulkTs87 = [[NSUserDefaults standardUserDefaults] doubleForKey:@"afPkLastBulkTs87"];' '扩展读取 PK 起点'
+chkany "$E" 'doubleForKey:@"afPkLastBulkTs87"];' 'doubleForKey:@"afHeavyBulkTs89"];' '扩展读取闸门起点(PK旧键/统一新键均可)'
 chk "$E" 'if (pkBulkTs87 > 0 && nowDispatch74 >= pkBulkTs87 && nowDispatch74 - pkBulkTs87 < 60.0) {' 'PK 后60s内顺延'
 chk "$E" 'sAfExtWaveLastDispatch74 = nowDispatch74 + offset87;' '90s去重按顺延后起点计'
 chk "$E" 'NSTimeInterval delay5116 = offset87 + (double)idx * gap5116 + jitter5116;' '模块延迟叠加 offset'
