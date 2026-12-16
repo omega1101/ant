@@ -19,7 +19,7 @@ chk   "$E" 'sAfExtRiskAbort81 = NO; // v5.1.81 A' '新一轮开始重置急停�
 grep -n 'sAfExtRiskAbort81 = YES;' "$E" | head -1
 
 echo "--- B: 模块间隔 0.7s→1.5s ---"
-chk   "$E" 'const NSTimeInterval gap5116 = 1.5;' '波次间隔1.5s已启用'
+chk   "$E" 'const NSTimeInterval gap5116 = 4.0;' '波次间隔4.0s已启用(v5.1.94降密度)'
 nochk "$E" 'const NSTimeInterval gap5116 = 0.7;' '旧0.7s已被取代'
 
 echo "--- 红线未触碰 ---"

@@ -26,7 +26,7 @@ chk   "$M" 'double delaySec = 1.0 + (arc4random_uniform(800)' '队列间隔恢�
 
 # 4) 扩展模块：限流即停保留；v5.1.81 B方案把波次间隔从0.7重新拉回1.5s降密度(用户明确要A+B)
 chk "$E" 'afSoftRiskCooldownUntil72' '扩展模块降温期跳过(保留)'
-chk   "$E" 'const NSTimeInterval gap5116 = 1.5;' 'v5.1.81波次间隔1.5s(B方案降密度)'
+chk   "$E" 'const NSTimeInterval gap5116 = 4.0;' '波次间隔4.0s(v5.1.94并入串行链后进一步降密度)'
 nochk "$E" 'const NSTimeInterval gap5116 = 0.7;' '0.7s快节奏已被B方案取代'
 nochk "$E" 'var Q=[],IDX=0,GAP=1400' '拖速动作链GAP1400已撤销'
 chk   "$E" 'var Q=[],IDX=0,GAP=350,' '动作链GAP保持350ms(快,未动)'
@@ -35,6 +35,6 @@ chk "$E" '服务端限流降温，已停止后续连发' '动作链限流停止�
 nochk "$E" '(int64_t)(24.0 * NSEC_PER_SEC)' '拖速读取延时24s已撤销'
 chk   "$E" '(int64_t)(12.0 * NSEC_PER_SEC)' '读取延时恢复12s(快)'
 nochk "$E" 'summaryDelay74' '拖速汇总顺延已撤销'
-chk   "$E" '(int64_t)(30.0 * NSEC_PER_SEC)' '汇总延时恢复30s(快)'
+chk   "$E" '(int64_t)(135.0 * NSEC_PER_SEC)' '汇总延时恢复135s(快)'
 
 echo "ALL PASS v5172 (v5.1.77 恢复速度版)"

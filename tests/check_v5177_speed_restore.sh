@@ -17,13 +17,13 @@ chk "$E" 'var Q=[],IDX=0,GAP=350,' '动作链GAP恢复350ms'
 nochk "$M" 'delaySec = 2.2 + (arc4random_uniform(1400)' '队列2.2拖速已移除'
 chk "$M" 'double delaySec = 1.0 + (arc4random_uniform(800)' '队列间隔恢复1.0~1.8s'
 nochk "$E" 'gap5116 = 1.2;' '波次错峰1.2已移除'
-chk "$E" 'const NSTimeInterval gap5116 = 1.5;' 'v5.1.81 B方案:波次间隔重新加回1.5s(降密度,用户明确要A+B)'
+chk "$E" 'const NSTimeInterval gap5116 = 4.0;' '波次间隔1.5s->4.0s(v5.1.94并入串行链后进一步降密度)'
 nochk "$E" 'const NSTimeInterval gap5116 = 0.7;' '0.7s快节奏已被v5.1.81 B方案取代'
 nochk "$E" 'sAfExtConcurrent74' '并发闸门已移除'
 nochk "$E" 'batchGap74' '批次间隔已移除'
 nochk "$E" 'summaryDelay74' '汇总顺延已移除'
 chk "$E" '(int64_t)(12.0 * NSEC_PER_SEC)' '读取延时恢复12s'
-chk "$E" '(int64_t)(30.0 * NSEC_PER_SEC)' '汇总延时恢复30s'
+chk "$E" '(int64_t)(135.0 * NSEC_PER_SEC)' '汇总延时135s(v5.1.94间隔4s后同步拉长)'
 slot_count=$(grep -c '\* 4.0 + afJitter()' "$M")
 if [ "$slot_count" -lt 10 ]; then echo "FAIL: 首页错峰槽位不足10（实际$slot_count）"; exit 1; fi
 echo "ok: 首页错峰槽位4.0s（v5.1.82 T1 降密度，$slot_count 个）"
