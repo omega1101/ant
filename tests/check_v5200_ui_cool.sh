@@ -30,6 +30,8 @@ chk "$P" "settingsButtonWithTitle:@\"风控保护冷却\"" "风控保护冷却�
 chk "$P" "- (void)handleRiskCooldownTap100" "冷却入口点击"
 chk "$P" "clearForestRiskCooldownManually100" "点击里手动解除"
 chk "$P" "riskCooldown100.topAnchor constraintEqualToAnchor:speedRow99.bottomAnchor" "冷却行约束(在档位之后)"
+# 回归守护: riskCooldown100 必须真正 addSubview, 否则参与约束但无父视图 -> 设置面板 viewDidLoad 崩溃 -> 点设置空白
+chk "$P" "addSubview:riskCooldown100" "冷却行已addSubview(修复点设置空白bug)"
 chk "$P" "afBootScopedKey100(@" "切号统计启动读scoped key"
 chk "$P" "afSpdDetail100.trailingAnchor constraintLessThanOrEqualToAnchor:speedSeg100.leadingAnchor" "档位说明防重叠"
 
