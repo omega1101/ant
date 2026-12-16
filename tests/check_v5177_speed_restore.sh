@@ -24,9 +24,10 @@ nochk "$E" 'batchGap74' '批次间隔已移除'
 nochk "$E" 'summaryDelay74' '汇总顺延已移除'
 chk "$E" '(int64_t)(12.0 * NSEC_PER_SEC)' '读取延时恢复12s'
 chk "$E" '(int64_t)(30.0 * NSEC_PER_SEC)' '汇总延时恢复30s'
-slot_count=$(grep -c '\* 2.5 + afJitter()' "$M")
+slot_count=$(grep -c '\* 4.0 + afJitter()' "$M")
 if [ "$slot_count" -lt 10 ]; then echo "FAIL: 首页错峰槽位不足10（实际$slot_count）"; exit 1; fi
-echo "ok: 首页错峰槽位恢复2.5s（$slot_count 个）"
+echo "ok: 首页错峰槽位4.0s（v5.1.82 T1 降密度，$slot_count 个）"
+nochk "$M" '\* 2.5 + afJitter()' '2.5s快节奏已被T1取代'
 nochk "$M" '\* 3.5 + afJitter()' '首页3.5s拖速已清除'
 
 echo "--- 保留: 保护项（不拖速）---"

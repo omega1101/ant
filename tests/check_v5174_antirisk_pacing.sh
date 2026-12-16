@@ -46,10 +46,12 @@ nochk "$E" 'GAP=1400' '拖速动作链GAP1400已撤销'
 nochk "$M" 'delaySec = 2.2 + (arc4random_uniform(1400)' '拖速队列间隔已撤销'
 chk "$M" 'delaySec = 1.0 + (arc4random_uniform(800)' '队列间隔恢复快值'
 
-# ⑥ 首页错峰基准 —— v5.1.77 恢复 2.5s
-slot_count=$(grep -c '\* 2.5 + afJitter()' "$M")
+# ⑥ 首页错峰基准 —— v5.1.82 T1 由 2.5s 拉到 4.0s（多线并发弹窗降密度）
+slot_count=$(grep -c '\* 4.0 + afJitter()' "$M")
 if [ "$slot_count" -lt 10 ]; then echo "FAIL: 首页错峰槽位不足10个（实际$slot_count）"; exit 1; fi
-echo "ok: 首页错峰槽位 2.5s 基准（$slot_count 个，已恢复）"
+echo "ok: 首页错峰槽位 4.0s 基准（v5.1.82 T1，$slot_count 个）"
+if grep -Fq '* 2.5 + afJitter()' "$M"; then echo "FAIL: 仍有 2.5s 快节奏槽位（T1未生效）"; exit 1; fi
+echo "ok: 2.5s 快节奏已被 T1 取代"
 if grep -Fq '* 3.5 + afJitter()' "$M"; then echo "FAIL: 仍有 3.5s 拖速槽位"; exit 1; fi
 echo "ok: 3.5s 拖速槽位已清除"
 

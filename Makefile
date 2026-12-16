@@ -48,6 +48,7 @@ test:
 	sh tests/check_v5179_dk_uid_scope.sh
 	sh tests/check_v5180_audit_fixes.sh
 	sh tests/check_v5181_ab_plan.sh
+	sh tests/check_v5182_t1_stagger.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
