@@ -1,8 +1,13 @@
 #!/bin/sh
-# 睡眠修复组 + 捐蛋核实 + 构建一致性 自检
-# 背景: v5.1.32 回退到 v5.1.22 基线时整批抹掉 v5.1.23~31 的睡眠/捐蛋修复; v5.1.53 从 v5.1.31 原样恢复。
-#       本检查在 CI 打完 payload 之后运行。版本号从 build.yml 的 VERSION 动态读取(不再写死),
-#       防止头文件声明 / 回包路由 / 核实逻辑 / 关键修复再次静默丢失。
+# 小鸡睡觉形态自检 + 捐蛋核实 + 构建一致性
+# 背景变更:
+#   v5.1.53 曾从 v5.1.31 恢复整批 v5.1.23~31 睡眠修复(端到端验证/桥校验/家庭别墅升级/失败封顶)。
+#   按用户明确要求, v5.2.0 将小鸡睡觉整体回退到 v5.1.22 最初简单实现:
+#     - 发出 sleep 包即 setBool:YES 占当日名额 + recordStage "小鸡睡觉🛌" (发出即算成功, 可能谎报)
+#     - 删除 afHandleSleepVerify527 / afChickenSleepFallbackPersonal523 / afFindStr525 等复杂符号
+#     - PortEntry 回包路由去掉 fam/enterFamily/queryFamilyInfo/sleepv527
+#   本检查确保: v5.1.22 简单形态完整存在, 且复杂符号不回潮, 防两条路径都静默丢失。
+#   版本号从 build.yml 的 VERSION 动态读取(不写死)。
 set -e
 root="$(dirname "$0")/.."
 mgr="$root/antforest/AntForestManager.m"
@@ -18,47 +23,59 @@ chk() { # chk <描述> <固定字符串> <文件>
     exit 1
   fi
 }
+nochk() { # nochk <描述> <固定字符串> <文件> —— 断言字符串不存在
+  if grep -Fq "$2" "$3"; then
+    echo "FAIL: $1"
+    exit 1
+  fi
+}
 
-echo "[sleep/1] 头文件声明 (含 v5.1.54 nullable)..."
-chk "afHandleSleepVerify527 头文件声明缺失（v5.1.53 CI 曾因此编译失败）" 'afHandleSleepVerify527:(NSDictionary *)raw;' "$hdr"
+echo "[sleep/1] v5.1.22 简单形态头文件声明..."
 chk "afCacheChickenSleepInfo522 头文件声明缺失" 'afCacheChickenSleepInfo522:(NSDictionary *)raw;' "$hdr"
 chk "afHandleChickenSleepResult522 头文件声明缺失" 'afHandleChickenSleepResult522:(NSDictionary *)raw;' "$hdr"
 chk "afChickenSleepTick522 头文件声明缺失" 'afChickenSleepTick522;' "$hdr"
-chk "afTryChickenSleep518WithRaw 声明缺失或丢了 nullable" 'afTryChickenSleep518WithRaw:(NSDictionary * _Nullable)raw bridge:(id _Nullable)bridge;' "$hdr"
+chk "afTryChickenSleep518WithRaw 声明缺失" 'afTryChickenSleep518WithRaw:' "$hdr"
+nochk "afHandleSleepVerify527 声明应随回退删除, 却回潮" 'afHandleSleepVerify527' "$hdr"
 
-echo "[sleep/2] 睡眠组实现..."
+echo "[sleep/2] v5.1.22 简单睡眠组实现存在..."
 for sym in \
-  sSleepBridge523 sSleepPending524 sSleepPendingCross524 sSleepVerifyPending527 \
-  sSleepAwaitFamily525 sSleepAwaitDay525 sSleepAwaitBridge525 sSleepAwaitUrl525 sSleepUrl523 \
-  afFindStr525 afSleepBridgeAlive524 afSleepSkip522 \
-  afTryChickenSleep518WithRaw afCacheChickenSleepInfo522 afChickenSleepFallbackPersonal523 \
-  afHandleSleepVerify527 afHandleChickenSleepResult522 afChickenSleepTick522; do
-  chk "睡眠组符号缺失: $sym" "$sym" "$mgr"
+  afSleepSkip522 afTryChickenSleep518WithRaw afCacheChickenSleepInfo522 \
+  afHandleChickenSleepResult522 afChickenSleepTick522; do
+  chk "v5.1.22 睡眠组符号缺失: $sym" "$sym" "$mgr"
+done
+chk "发出即算成功(占当日名额)缺失" 'setBool:YES forKey:dk518' "$mgr"
+chk "小鸡睡觉🛌 日志缺失" '小鸡睡觉🛌' "$mgr"
+chk "白天不睡门槛缺失" '白天不睡（20:00~次日07:59）' "$mgr"
+
+echo "[sleep/3] 复杂睡眠符号应清除(防回潮)..."
+for sym in \
+  afHandleSleepVerify527 afChickenSleepFallbackPersonal523 afFindStr525 \
+  sSleepPending524 sSleepBridge523 afSleepBridgeAlive524 sSleepVerifyPending527 \
+  afChickenSleepVerifyFail527_ cfN522 pri525; do
+  nochk "复杂符号不应存在: $sym" "$sym" "$mgr"
 done
 
-echo "[sleep/3] 回包路由..."
-for key in rpc_manor_fam526_ rpc_manor_famq526_ enterFamily queryFamilyInfo rpc_manor_sleepv527_; do
-  chk "回包路由缺失: $key" "$key" "$entry"
+echo "[sleep/4] PortEntry 回包路由为 v5.1.22 形态..."
+chk "sleepq518 路由缺失" 'rpc_manor_sleepq518_' "$entry"
+chk "sleepdo518 回包解析缺失" 'rpc_manor_sleepdo518_' "$entry"
+for key in rpc_manor_fam526_ rpc_manor_famq526_ rpc_manor_sleepv527_; do
+  nochk "复杂回包路由应清除: $key" "$key" "$entry"
 done
 
-echo "[sleep/4] 捐蛋核实..."
+echo "[sleep/5] 捐蛋核实..."
 chk "捐蛋核实二次复查缺失" "push('com.alipay.antfarm.listActivityInfo'" "$ext"
 chk "捐蛋核实 donationTotal 比对缺失" "first(vv,'donationTotal',-1)" "$ext"
 chk "捐蛋核实未通过分支缺失" '捐蛋回包ok但未核实' "$ext"
 
-echo "[sleep/5] v5.1.54 审计修复防回退..."
+echo "[sleep/6] 通用审计修复保持(与睡眠回退无关)..."
 chk "看门狗占位时长(清零后再算)回退: afStale521" 'afStale521' "$mgr"
-chk "家庭回退额度后置/桥存活校验回退" 'afSleepBridgeAlive524(b523)' "$mgr"
-chk "受理未生效 3 次/天上限回退" 'afChickenSleepVerifyFail527_' "$mgr"
-chk "回包失败计数真实累计回退" 'cfN522' "$mgr"
-chk "afFindStr525 确定化遍历回退" 'pri525' "$mgr"
 if grep -nE '%\.[0-9]+@' "$entry" "$mgr" "$ext" >/dev/null 2>&1; then
   echo "FAIL: 仍有 %.NN@ 未定义行为格式串(clang -Wformat)"
   grep -nE '%\.[0-9]+@' "$entry" "$mgr" "$ext" | head -5
   exit 1
 fi
 
-echo "[sleep/6] 无纸化阅读引用保持为 0 (P0 不回潮)..."
+echo "[sleep/7] 无纸化阅读引用保持为 0 (P0 不回潮)..."
 for f in "$entry" "$mgr" "$ext"; do
   if grep -Eiq 'AFBookRead|zhangwenwh|shuqireader|afBookScheduled' "$f"; then
     echo "FAIL: 无纸化阅读引用回潮: $f"
@@ -66,7 +83,7 @@ for f in "$entry" "$mgr" "$ext"; do
   fi
 done
 
-echo "[sleep/7] 构建一致性..."
+echo "[sleep/8] 构建一致性..."
 if ! grep -Eq '^SOURCES *:=.*AntForestExtModules\.m' "$mk"; then
   echo "FAIL: Makefile SOURCES 缺 AntForestExtModules.m(会让主路径编译少掉整个扩展模块)"
   exit 1
@@ -80,4 +97,4 @@ pay=$(sed -n "s/.*open('\(af_payload_[^']*\)'.*/\1/p" "$yml" | head -1)
 [ -n "$pay" ] || { echo "FAIL: build.yml 读不到 payload 文件名"; exit 1; }
 [ -f "$root/$pay" ] || { echo "FAIL: build.yml 引用的 payload 不存在: $pay"; exit 1; }
 
-echo "✅ sleep group + donation verification + build consistency checks passed! (version=$ver, payload=$pay)"
+echo "✅ v5.1.22 sleep shape + donation verification + build consistency checks passed! (version=$ver, payload=$pay)"
