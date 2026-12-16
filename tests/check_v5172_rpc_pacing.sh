@@ -24,12 +24,12 @@ chk "$M" 'if (oceanRunning && oceanQueue.count > 0) [self oceanSendNext];' '海�
 nochk "$M" 'double delaySec = 2.2 + (arc4random_uniform(1400)' '拖速队列间隔2.2已撤销'
 chk   "$M" 'double delaySec = 1.0 + (arc4random_uniform(800)' '队列间隔恢复1.0~1.8s(快)'
 
-# 4) 扩展模块：限流即停保留；波次错峰/动作链间隔/延时已撤销回快值
+# 4) 扩展模块：限流即停保留；v5.1.81 B方案把波次间隔从0.7重新拉回1.5s降密度(用户明确要A+B)
 chk "$E" 'afSoftRiskCooldownUntil72' '扩展模块降温期跳过(保留)'
-nochk "$E" 'const NSTimeInterval gap5116 = 1.5;' '拖速波次间隔1.5已撤销'
-chk   "$E" 'const NSTimeInterval gap5116 = 0.7;' '波次错峰恢复0.7s(快)'
+chk   "$E" 'const NSTimeInterval gap5116 = 1.5;' 'v5.1.81波次间隔1.5s(B方案降密度)'
+nochk "$E" 'const NSTimeInterval gap5116 = 0.7;' '0.7s快节奏已被B方案取代'
 nochk "$E" 'var Q=[],IDX=0,GAP=1400' '拖速动作链GAP1400已撤销'
-chk   "$E" 'var Q=[],IDX=0,GAP=350,' '动作链GAP恢复350ms(快)'
+chk   "$E" 'var Q=[],IDX=0,GAP=350,' '动作链GAP保持350ms(快,未动)'
 chk "$E" '操作存在异常|请稍后再试|频繁|系统繁忙|系统出错' '动作链回包命中限流立即停发(保留)'
 chk "$E" '服务端限流降温，已停止后续连发' '动作链限流停止提示(保留)'
 nochk "$E" '(int64_t)(24.0 * NSEC_PER_SEC)' '拖速读取延时24s已撤销'
