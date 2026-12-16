@@ -42,7 +42,7 @@ grep -Fq "masterOn] ? @\"开\" : @\"关\"" "$PE" || { echo "❌ v5.1.42 header m
 grep -Fq "if (todayCleaned >= kOceanServerHardLimit) {" "$M" || { echo "❌ v5.1.42 ocean hardlimit const missing"; exit 1; }
 grep -Fq "if (todayCleaned >= 20) {" "$M" && { echo "❌ v5.1.42 ocean hardlimit literal 20 still present"; exit 1; }
 # diag 节流 key 去动态 detail
-grep -Fq "NSString *dk = tag;" "$M" || { echo "❌ v5.1.42 diag throttle key not simplified"; exit 1; }
+grep -Fq "NSString *dk = normTag;" "$M" || { echo "❌ diag throttle key not normalized(v5.1.91)"; exit 1; }
 
 echo "[6/8] Checking v5.1.43 ocean game-task allow (afMultiManual removed, help-clean kept)..."
 # afMultiManual 拦截必须移除(代码引用为0, 仅注释可提及)

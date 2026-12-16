@@ -215,11 +215,11 @@ fi
 # v5.1.35: 海洋清理/答题领奖诊断日志 + 调度优化 + 版本号
 echo "[3.11/4] Checking v5.1.35 ocean claim diagnostics + schedule tuning..."
 mgr35="$(dirname "$0")/../antforest/AntForestManager.m"
-# 诊断日志（4 处 detail 模式）
-grep -Fq '🔍[诊断·海洋领奖]' "$mgr35"
-grep -Fq '🔍[诊断·答题回包]' "$mgr35"
-grep -Fq '🔍[诊断·领奖回包]' "$mgr35"
-grep -Fq '🔍[诊断·领奖发包]' "$mgr35"
+# 诊断日志（v5.1.91: 改走 afRecordDiag 门控 + 文案向原版看齐）
+grep -Fq 'afRecordDiag:@"🔍诊断·海洋领奖"' "$mgr35"
+grep -Fq 'afRecordDiag:@"🔍诊断·答题回包"' "$mgr35"
+grep -Fq 'afRecordDiag:@"🔍诊断·领奖回包"' "$mgr35"
+grep -Fq 'afRecordDiag:@"🔍诊断·领奖发包"' "$mgr35"
 # 判定逻辑未被误改（仍保留关键分支）
 # v5.1.44: afOcnManualWord 已移除, 改为验证可领优先 canClaim 分支保留
 if grep -Fq 'if (afOcnManualWord &&' "$mgr35"; then echo "❌ v5.1.44 afOcnManualWord skip still present"; exit 1; fi
