@@ -2,7 +2,8 @@
 # v5.1.89 全局重型发包闸门 + 能量扫描/PK榜优先级最高
 #   闸门逻辑在 af5189_replay/antforest 上验证（游戏规则用干净重放后的源码）
 set -e
-SRC="${1:-/tmp/af5189_replay/antforest}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SRC="${1:-$ROOT/antforest}"
 M="$SRC/AntForestManager.m"
 E="$SRC/AntForestExtModules.m"
 
