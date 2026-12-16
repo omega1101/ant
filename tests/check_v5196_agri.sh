@@ -2,7 +2,8 @@
 # v5.1.96 助农刮刮乐自动连刮链测试
 # 对齐原版 v3.3.2 的 orchardLazyIndex -> 领助农证书 -> 刮刮乐连刮 -> 刷新领肥料链
 set -u
-M="${1:-/tmp/af5196_replay/antforest/AntForestManager.m}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+M="${1:-$ROOT/antforest/AntForestManager.m}"
 pass=0; fail=0
 chk() {
   if grep -Fq -- "$2" "$M"; then echo "  PASS $1"; pass=$((pass+1));
