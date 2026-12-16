@@ -59,6 +59,7 @@ test:
 	sh tests/check_v5190_tri_state_schedule.sh
 	sh tests/check_v5191_log_text_align.sh
 	sh tests/check_v5194_ext_serial.sh
+	sh tests/check_v5195_pvp_and_scoping.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
