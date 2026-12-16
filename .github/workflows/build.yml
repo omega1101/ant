@@ -11,7 +11,7 @@ env:
 # v5.1.54: 同一分支并发构建时只保留最新一次, 避免旧构建后完成把 dist 覆盖回旧版
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
