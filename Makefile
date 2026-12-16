@@ -57,6 +57,7 @@ test:
 	sh tests/check_v5188_prune_and_reseek.sh
 	sh tests/check_v5189_heavy_bulk_gate.sh
 	sh tests/check_v5190_tri_state_schedule.sh
+	sh tests/check_v5191_log_text_align.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build

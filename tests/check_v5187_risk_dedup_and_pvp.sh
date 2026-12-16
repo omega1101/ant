@@ -32,7 +32,7 @@ echo "--- 3 1V1 能量挑战 待领检测/领取增强 ---"
 chk "$M" 'NSMutableArray *afStack87 = [NSMutableArray array];' '待领检测递归扫描'
 chk "$M" 'if ([afFlag87 isKindOfClass:NSNumber.class] && [afFlag87 boolValue]) { hasReward = YES; break; }' '任一 hasReward 为真即判待领'
 chk "$M" 'if (self.enableAutoRewardTasks && [respId containsString:@"af_silent_pvp_claim_"]) {' '领奖回包留痕'
-chk "$M" '🔍诊断·1V1领奖回包 code=%@ memo=%@ receivedRewards=%ld' '回包诊断含 code/memo/received'
+chk "$M" 'afRecordDiag:@"🔍诊断·1V1领奖回包"' '回包诊断走门控(v5.1.91)'
 chk "$M" 'alipay.antforest.forest.h5.receivePvpRewards' '领奖RPC仍在'
 chk "$E" "var hs=walk(r,'hasReward',[],0),hr=false;" '扩展pvp扫描全部 hasReward'
 chk "$E" "waitToReceiveRewardCount" '扩展pvp补待领计数判定'
