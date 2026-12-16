@@ -52,6 +52,7 @@ test:
 	sh tests/check_v5183_module_prune.sh
 	sh tests/check_v5184_master_schedule.sh
 	sh tests/check_v5185_remove_ocean_answer_ui.sh
+	sh tests/check_v5186_vpn_scan_and_serial.sh
 
 $(TARGET): $(SOURCES)
 	@mkdir -p build
